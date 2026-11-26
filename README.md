@@ -8,8 +8,8 @@ Live at **https://perrymason.gamesmarts.net** (see `CNAME`).
 
 ## What it does
 
-- **Choose your board.** Play **5×5** (five in a row) or **4×4** (four in a row); the 4×4
-  game finishes faster, a better fit for one episode. The toggle sits next to the controls.
+- **Choose your board.** Play **4×4** (four in a row, the default) or **5×5** (five in a row);
+  the 4×4 game finishes faster, a better fit for one episode. The toggle sits next to the controls.
 - **Weighted, varied cards.** Each card draws from a pool of squares (16 for 4×4, 25 for
   5×5). Squares carry a 1–5 weight — common events (weight 5) land on most cards, rare ones
   (weight 1) are occasional — so cards vary and stay winnable. Mutually-exclusive squares
