@@ -227,7 +227,7 @@ footer{
   var btn4 = document.getElementById("size4");
   var btn5 = document.getElementById("size5");
 
-  var cur = { seed:0, size:5, picks:[], marks:[], fp:"" };
+  var cur = { seed:0, size:4, picks:[], marks:[], fp:"" };
   var loaded = false;   // a valid card has been built; controls inert until then
 
   // Marks are keyed by seed + size + a fingerprint of THIS card's squares, so an edit to the
@@ -482,7 +482,7 @@ footer{
   // so recipients still get that exact card. First-time visitors fall through to a fresh random card.
   var last = (urlSeed === null) ? readLast() : null;
   var startSeed = (urlSeed !== null) ? urlSeed : (last ? last.seed : null);
-  var startSize = urlSize || (last ? last.size : 0) || (urlSeed === null ? savedSize() : 0) || 5;
+  var startSize = urlSize || (last ? last.size : 0) || (urlSeed === null ? savedSize() : 0) || 4;
   cur.size = startSize;      // reflect the right size on the toggle before the first card paints
   updateSizeButtons();
 
