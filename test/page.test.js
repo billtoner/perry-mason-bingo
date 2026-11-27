@@ -252,21 +252,38 @@ const EDITED_TXT = SQUARES_TXT + "\nA brand new square for this test | 3\n";
 const servesEdited = () => Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve(EDITED_TXT) });
 const cardTexts = (page) => page.cells().map((c) => c.children[0].textContent);
 
-test("resuming after the squares list changed tells the player the card is new", async () => {
+test("opening a card whose marks a list edit has orphaned tells the player, once", async () => {
   const first = await openPage();
   const before = cardTexts(first);
   first.click(first.cells()[2]);
   first.click(first.cells()[9]);
-  assert.ok(first.store.pmb_last_fp, "the played card's fingerprint is remembered with pmb_last");
 
   const back = await openPage({ storage: first.store, fetch: servesEdited });   // bare revisit, edited list
   assert.notDeepStrictEqual(cardTexts(back), before, "test premise: the edit changes this card");
   assert.strictEqual(back.marked(), 0);
   assert.match(back.els.copymsg.textContent, /squares list was updated/i);
-  assert.match(back.els.copymsg.textContent, /marks/i);
+  assert.match(back.els.copymsg.textContent, /earlier marks can.t be shown on it/i);
 
   const again = await openPage({ storage: back.store, fetch: servesEdited });   // next visit, same list
   assert.strictEqual(again.els.copymsg.textContent, "", "the notice is shown once, not on every visit");
+});
+
+test("the notice only claims lost marks when marks were actually lost", async () => {
+  // never marked: the card changes with the list, but nothing of the player's is gone
+  const looked = await openPage();
+  const unmarked = await openPage({ storage: looked.store, fetch: servesEdited });
+  assert.strictEqual(unmarked.els.copymsg.textContent, "");
+
+  // the list changes and then changes back: the marks return with the card, so nothing was lost
+  const first = await openPage();
+  first.click(first.cells()[2]);
+  first.click(first.cells()[9]);
+  const edited = await openPage({ storage: first.store, fetch: servesEdited });
+  assert.strictEqual(edited.marked(), 0);
+  edited.click(edited.cells()[0]);             // play the changed card too, so both versions have saved marks
+  const reverted = await openPage({ storage: edited.store });
+  assert.strictEqual(reverted.marked(), 2, "the original card and its marks are back");
+  assert.strictEqual(reverted.els.copymsg.textContent, "", "no claim that marks could not be kept");
 });
 
 test("resuming with an unchanged list restores the marks and shows no notice", async () => {
@@ -277,37 +294,62 @@ test("resuming with an unchanged list restores the marks and shows no notice", a
   assert.strictEqual(back.els.copymsg.textContent, "");
 });
 
-test("no changed-card notice for a card saved before fingerprints, or one opened from a link", async () => {
-  const legacy = await openPage({ storage: { pmb_last: "77_4" }, fetch: servesEdited });
-  assert.strictEqual(legacy.els.copymsg.textContent, "", "nothing to compare against");
+test("the notice follows the card's own marks: a reload, or a saved link to an earlier card", async () => {
+  const first = await openPage();
+  first.click(first.cells()[2]);
+  const reload = await openPage({ url: first.loc.href, storage: first.store, fetch: servesEdited });   // reload at its ?seed= address
+  assert.strictEqual(reload.marked(), 0);
+  assert.match(reload.els.copymsg.textContent, /squares list was updated/i);
+  const again = await openPage({ url: reload.loc.href, storage: reload.store, fetch: servesEdited });
+  assert.strictEqual(again.els.copymsg.textContent, "", "shown once");
+
+  // an earlier marked card that is no longer the "last" card, reopened from its saved link
+  const a = await openPage();
+  a.click(a.cells()[5]);
+  const linkToA = a.loc.href;
+  a.click(a.els.new);                          // move on to another card and play it
+  a.click(a.cells()[1]);
+  const backToA = await openPage({ url: linkToA, storage: a.store, fetch: servesEdited });
+  assert.match(backToA.els.copymsg.textContent, /squares list was updated/i);
+});
+
+test("the changed-card notice is once per loss: a second loss is announced, and two cards do not reset each other", async () => {
+  // A marked -> edited (notice) -> restored (marks back) -> edited again: the marks are lost a second time
+  const first = await openPage();
+  first.click(first.cells()[2]);
+  const edited = await openPage({ storage: first.store, fetch: servesEdited });
+  assert.match(edited.els.copymsg.textContent, /squares list was updated/i);
+  const restored = await openPage({ storage: edited.store });
+  assert.strictEqual(restored.marked(), 1);
+  const editedAgain = await openPage({ storage: restored.store, fetch: servesEdited });
+  assert.match(editedAgain.els.copymsg.textContent, /squares list was updated/i, "a second loss must not be silent");
+
+  // two different marked cards, both orphaned by one edit, each opened twice from its saved link
+  const a = await openPage();
+  a.click(a.cells()[5]);
+  const linkA = a.loc.href;
+  a.click(a.els.new);
+  a.click(a.cells()[1]);
+  const linkB = a.loc.href;
+  const seen = [];
+  for (const link of [linkA, linkB, linkA, linkB]) {
+    const p = await openPage({ url: link, storage: a.store, fetch: servesEdited });
+    seen.push(p.els.copymsg.textContent !== "");
+  }
+  assert.deepStrictEqual(seen, [true, true, false, false]);
+});
+
+test("no changed-card notice where no marks of this card and size exist", async () => {
+  // marks saved before fingerprints existed (no fingerprint in the key) are not evidence of a list edit
+  const legacy = await openPage({ storage: { pmb_last: "77_4", pmb_marks_77_4: "1000000000000000" }, fetch: servesEdited });
+  assert.strictEqual(legacy.els.copymsg.textContent, "", "a pre-fingerprint key is not an orphan");
   const first = await openPage();
   first.click(first.cells()[0]);
   const linked = await openPage({ url: "?seed=4242&size=4", storage: first.store, fetch: servesEdited });
-  assert.strictEqual(linked.els.copymsg.textContent, "", "a shared link is not a resume");
-});
-
-test("reloading your own card at its ?seed= address after a list edit also shows the notice, once", async () => {
-  const first = await openPage();
-  first.click(first.cells()[2]);
-  const reload = await openPage({ url: first.loc.href, storage: first.store, fetch: servesEdited });
-  assert.strictEqual(reload.marked(), 0);
-  assert.match(reload.els.copymsg.textContent, /squares list was updated/i, "a reload is a resume, not a friend's link");
-  const again = await openPage({ url: reload.loc.href, storage: reload.store, fetch: servesEdited });
-  assert.strictEqual(again.els.copymsg.textContent, "", "shown once");
-});
-
-test("no false changed-card notice: other size of the same seed, or a stale fingerprint record", async () => {
-  const first = await openPage();
-  first.click(first.cells()[2]);
-  const seed = Bingo.readSeed(first.loc.search, "");
-  const other = await openPage({ url: "?size=5", storage: first.store });          // list unchanged, size overridden
+  assert.strictEqual(linked.els.copymsg.textContent, "", "someone else's card");
+  const other = await openPage({ url: "?size=5", storage: first.store });          // same seed, other size, list unchanged
   assert.strictEqual(other.cells().length, 25);
-  assert.strictEqual(Bingo.readSeed(other.loc.search, ""), seed);
-  assert.strictEqual(other.els.copymsg.textContent, "", "a 4x4 fingerprint says nothing about the 5x5 card");
-
-  // pmb_last moved on but the fingerprint record did not (its write failed): it describes another card
-  const stale = await openPage({ storage: { pmb_last: "78_4", pmb_last_fp: "77_4_zzzz" } });
-  assert.strictEqual(stale.els.copymsg.textContent, "");
+  assert.strictEqual(other.els.copymsg.textContent, "", "4x4 marks say nothing about the 5x5 card");
 });
 
 test("a shared link does not replace the resume card until a square is marked", async () => {

@@ -334,21 +334,25 @@ footer{
   function readSizeFromUrl(){ return Bingo.readSize(location.search); }
   // Remember the last card played (seed+size) so returning to the bare site resumes it,
   // marks and all, instead of dealing a fresh random card. The size preference lives here too.
-  // The card's fingerprint is saved beside it: a card is re-dealt from the seed and the CURRENT
-  // squares list, so after a list edit the same seed deals different squares. The fingerprint is
-  // how a resume notices that and tells the player (see deal), instead of a silent blank card.
-  // The record names its own card (seed_size_fingerprint), so one left behind by a failed write
-  // can never be compared against a different card.
-  function saveLast(){
-    try { localStorage.setItem("pmb_last", cur.seed + "_" + cur.size); } catch(e){}
-    try { localStorage.setItem("pmb_last_fp", cur.seed + "_" + cur.size + "_" + cur.fp); } catch(e){}
-  }
+  function saveLast(){ try { localStorage.setItem("pmb_last", cur.seed + "_" + cur.size); } catch(e){} }
   function readLast(){ try { return Bingo.parseLast(localStorage.getItem("pmb_last")); } catch(e){ return null; } }
-  function readLastFp(){
+  // Losses the player has already been told about, so a notice is not repeated: a short list of
+  // orphaned marks keys.
+  var NOTIFIED_CAP = 24;
+  function readNotified(){
+    try { var v = JSON.parse(localStorage.getItem("pmb_notified")); return Array.isArray(v) ? v : []; } catch(e){ return []; }
+  }
+  function saveNotified(list){ try { localStorage.setItem("pmb_notified", JSON.stringify(list.slice(-NOTIFIED_CAP))); } catch(e){} }
+  // A card is re-dealt from its seed and the CURRENT squares list, so after a list edit the same
+  // seed deals different squares and the marks saved for the old squares cannot be shown on them.
+  // Those marks are still in storage under the old fingerprint: that is the evidence that this
+  // player really lost something. Returns the orphaned key for the card on screen, or "".
+  function orphanedMarksKey(){
     try {
-      var m = /^(\d+)_(\d+)_([0-9a-z]+)$/.exec(localStorage.getItem("pmb_last_fp") || "");
-      return m ? { seed: parseInt(m[1], 10) >>> 0, size: parseInt(m[2], 10), fp: m[3] } : null;
-    } catch(e){ return null; }
+      var mine = marksKey(), prefix = "pmb_marks_" + cur.seed + "_" + cur.size + "_";
+      var hits = marksIndex().filter(function(k){ return k !== mine && k.indexOf(prefix) === 0; });
+      return hits.length ? hits[hits.length - 1] : "";   // most recently used
+    } catch(e){ return ""; }
   }
 
   // A failed build never disturbs a card that is already on screen: say why in the status line
@@ -624,15 +628,24 @@ footer{
       SQUARES = list;
       adoptLegacyMarks();   // bound any pre-existing mark keys before we add more
       var seed = start.seed === null ? randomSeed() : start.seed;
-      // Read the last played card's fingerprint before build() can overwrite it. If the card now on
-      // screen is that same card (same seed and size — a bare revisit, or a reload at its own
-      // ?seed= address) but its squares differ, the list was edited: say so, once.
-      var prev = readLastFp();
       if (!build(seed, start.size, false, start.own) && start.size !== Bingo.DEFAULT_SIZE) build(seed, Bingo.DEFAULT_SIZE, false, start.own);
-      if (loaded && prev && prev.seed === cur.seed && prev.size === cur.size && prev.fp !== cur.fp){
-        var changed = "The squares list was updated, so Card #" + cur.seed + " has different squares now and your earlier marks couldn’t be kept.";
-        note = note ? note + " " + changed : changed;
-        saveLast();   // it is still your card; remember its new squares so the notice is not repeated
+      // Say so, once, when a list edit has left this card's marks behind: the card has no marks
+      // for its current squares, but marks exist for the same seed and size under other squares.
+      // (If the list changes back, the old marks return with the card and nothing is said.)
+      if (loaded){
+        var told = readNotified(), mine = marksKey();
+        if (hasMarks()){
+          // these marks are on screen again, so losing them later is a new loss worth announcing
+          var kept = told.filter(function(t){ return t !== mine; });
+          if (kept.length !== told.length) saveNotified(kept);
+        } else {
+          var orphan = orphanedMarksKey();
+          if (orphan && told.indexOf(orphan) === -1){
+            var changed = "The squares list was updated, so Card #" + cur.seed + " has different squares now and your earlier marks can’t be shown on it.";
+            note = note ? note + " " + changed : changed;
+            saveNotified(told.concat([orphan]));
+          }
+        }
       }
     } catch(e){
       // a bug in build/render, not a load failure — label and log it distinctly (retry can't help)

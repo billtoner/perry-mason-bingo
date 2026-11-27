@@ -22,7 +22,9 @@ Live at **https://perrymason.gamesmarts.net** (see `CNAME`).
   site later — even the next day — resumes that same card with your marks intact (same browser).
   The exception is an edit to `squares.txt`: a card is dealt from its seed and the current list,
   so after a list change the same card number has different squares and the old marks can't be
-  kept. The page says so when that happens rather than showing a blank card without comment.
+  shown on it. If you had marked squares on that card, the page says so when you next open it,
+  rather than showing a blank card without comment. (The old marks stay saved while they are
+  among your 24 most recent cards, and come back if the list is restored in that time.)
   "New card" starts a fresh one; a shared `?seed=` link always opens that specific card, and
   only becomes the card you resume once you mark a square on it — so glancing at a friend's
   link doesn't lose your own game.
@@ -33,7 +35,7 @@ Live at **https://perrymason.gamesmarts.net** (see `CNAME`).
   identical board (the link carries the card, not your marks).
 - **No backend, no accounts, no cookies.** The game runs entirely in the browser. What it stores
   stays in this browser's local storage: the last card you played (seed and size), your marks
-  for up to 24 recent cards, and a copy of the squares list so the card still loads on a flaky connection (not a full
+  for up to 24 recent cards, which changed-card notices you have already seen, and a copy of the squares list so the card still loads on a flaky connection (not a full
   offline mode: the page itself still has to come from the network or the browser's cache). The page loads a self-hosted, cookie-less
   [GoatCounter](https://www.goatcounter.com/) script that keeps an anonymous count of page
   views (all cards are counted as one page), and web fonts from Google Fonts.
