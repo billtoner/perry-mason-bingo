@@ -197,6 +197,71 @@ test("a win flashes the overlay once, keeps the border, and is not replayed on r
   assert.ok(again.body.classList.contains("celebrate"));
 });
 
+// A card is re-dealt from the seed and the CURRENT squares.txt, so a list edit changes the squares
+// under the same "Card #N" and the marks (keyed to the old squares) cannot come back. The player
+// must be told, not left with a silently blank, different card.
+const EDITED_TXT = SQUARES_TXT + "\nA brand new square for this test | 3\n";
+const servesEdited = () => Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve(EDITED_TXT) });
+const cardTexts = (page) => page.cells().map((c) => c.children[0].textContent);
+
+test("resuming after the squares list changed tells the player the card is new", async () => {
+  const first = await openPage();
+  const before = cardTexts(first);
+  first.click(first.cells()[2]);
+  first.click(first.cells()[9]);
+  assert.ok(first.store.pmb_last_fp, "the played card's fingerprint is remembered with pmb_last");
+
+  const back = await openPage({ storage: first.store, fetch: servesEdited });   // bare revisit, edited list
+  assert.notDeepStrictEqual(cardTexts(back), before, "test premise: the edit changes this card");
+  assert.strictEqual(back.marked(), 0);
+  assert.match(back.els.copymsg.textContent, /squares list was updated/i);
+  assert.match(back.els.copymsg.textContent, /marks/i);
+
+  const again = await openPage({ storage: back.store, fetch: servesEdited });   // next visit, same list
+  assert.strictEqual(again.els.copymsg.textContent, "", "the notice is shown once, not on every visit");
+});
+
+test("resuming with an unchanged list restores the marks and shows no notice", async () => {
+  const first = await openPage();
+  first.click(first.cells()[2]);
+  const back = await openPage({ storage: first.store });
+  assert.strictEqual(back.marked(), 1);
+  assert.strictEqual(back.els.copymsg.textContent, "");
+});
+
+test("no changed-card notice for a card saved before fingerprints, or one opened from a link", async () => {
+  const legacy = await openPage({ storage: { pmb_last: "77_4" }, fetch: servesEdited });
+  assert.strictEqual(legacy.els.copymsg.textContent, "", "nothing to compare against");
+  const first = await openPage();
+  first.click(first.cells()[0]);
+  const linked = await openPage({ url: "?seed=4242&size=4", storage: first.store, fetch: servesEdited });
+  assert.strictEqual(linked.els.copymsg.textContent, "", "a shared link is not a resume");
+});
+
+test("reloading your own card at its ?seed= address after a list edit also shows the notice, once", async () => {
+  const first = await openPage();
+  first.click(first.cells()[2]);
+  const reload = await openPage({ url: first.loc.href, storage: first.store, fetch: servesEdited });
+  assert.strictEqual(reload.marked(), 0);
+  assert.match(reload.els.copymsg.textContent, /squares list was updated/i, "a reload is a resume, not a friend's link");
+  const again = await openPage({ url: reload.loc.href, storage: reload.store, fetch: servesEdited });
+  assert.strictEqual(again.els.copymsg.textContent, "", "shown once");
+});
+
+test("no false changed-card notice: other size of the same seed, or a stale fingerprint record", async () => {
+  const first = await openPage();
+  first.click(first.cells()[2]);
+  const seed = Bingo.readSeed(first.loc.search, "");
+  const other = await openPage({ url: "?size=5", storage: first.store });          // list unchanged, size overridden
+  assert.strictEqual(other.cells().length, 25);
+  assert.strictEqual(Bingo.readSeed(other.loc.search, ""), seed);
+  assert.strictEqual(other.els.copymsg.textContent, "", "a 4x4 fingerprint says nothing about the 5x5 card");
+
+  // pmb_last moved on but the fingerprint record did not (its write failed): it describes another card
+  const stale = await openPage({ storage: { pmb_last: "78_4", pmb_last_fp: "77_4_zzzz" } });
+  assert.strictEqual(stale.els.copymsg.textContent, "");
+});
+
 test("a shared link does not replace the resume card until a square is marked", async () => {
   const store = { pmb_last: "77_4" };
   const p = await openPage({ url: "?seed=12345&size=5", storage: store });

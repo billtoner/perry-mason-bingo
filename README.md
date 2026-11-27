@@ -20,6 +20,9 @@ Live at **https://perrymason.gamesmarts.net** (see `CNAME`).
   mid-episode keeps your progress.
 - **Pick up where you left off.** The last card you played is remembered, so returning to the
   site later — even the next day — resumes that same card with your marks intact (same browser).
+  The exception is an edit to `squares.txt`: a card is dealt from its seed and the current list,
+  so after a list change the same card number has different squares and the old marks can't be
+  kept. The page says so when that happens rather than showing a blank card without comment.
   "New card" starts a fresh one; a shared `?seed=` link always opens that specific card, and
   only becomes the card you resume once you mark a square on it — so glancing at a friend's
   link doesn't lose your own game.

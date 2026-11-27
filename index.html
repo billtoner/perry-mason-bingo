@@ -329,8 +329,22 @@ footer{
   function readSizeFromUrl(){ return Bingo.readSize(location.search); }
   // Remember the last card played (seed+size) so returning to the bare site resumes it,
   // marks and all, instead of dealing a fresh random card. The size preference lives here too.
-  function saveLast(){ try { localStorage.setItem("pmb_last", cur.seed + "_" + cur.size); } catch(e){} }
+  // The card's fingerprint is saved beside it: a card is re-dealt from the seed and the CURRENT
+  // squares list, so after a list edit the same seed deals different squares. The fingerprint is
+  // how a resume notices that and tells the player (see deal), instead of a silent blank card.
+  // The record names its own card (seed_size_fingerprint), so one left behind by a failed write
+  // can never be compared against a different card.
+  function saveLast(){
+    try { localStorage.setItem("pmb_last", cur.seed + "_" + cur.size); } catch(e){}
+    try { localStorage.setItem("pmb_last_fp", cur.seed + "_" + cur.size + "_" + cur.fp); } catch(e){}
+  }
   function readLast(){ try { return Bingo.parseLast(localStorage.getItem("pmb_last")); } catch(e){ return null; } }
+  function readLastFp(){
+    try {
+      var m = /^(\d+)_(\d+)_([0-9a-z]+)$/.exec(localStorage.getItem("pmb_last_fp") || "");
+      return m ? { seed: parseInt(m[1], 10) >>> 0, size: parseInt(m[2], 10), fp: m[3] } : null;
+    } catch(e){ return null; }
+  }
 
   // A failed build never disturbs a card that is already on screen: say why in the status line
   // and keep playing. With no card yet, the grid itself becomes the error panel.
@@ -605,7 +619,16 @@ footer{
       SQUARES = list;
       adoptLegacyMarks();   // bound any pre-existing mark keys before we add more
       var seed = start.seed === null ? randomSeed() : start.seed;
+      // Read the last played card's fingerprint before build() can overwrite it. If the card now on
+      // screen is that same card (same seed and size — a bare revisit, or a reload at its own
+      // ?seed= address) but its squares differ, the list was edited: say so, once.
+      var prev = readLastFp();
       if (!build(seed, start.size, false, start.own) && start.size !== Bingo.DEFAULT_SIZE) build(seed, Bingo.DEFAULT_SIZE, false, start.own);
+      if (loaded && prev && prev.seed === cur.seed && prev.size === cur.size && prev.fp !== cur.fp){
+        var changed = "The squares list was updated, so Card #" + cur.seed + " has different squares now and your earlier marks couldn’t be kept.";
+        note = note ? note + " " + changed : changed;
+        saveLast();   // it is still your card; remember its new squares so the notice is not repeated
+      }
     } catch(e){
       // a bug in build/render, not a load failure — label and log it distinctly (retry can't help)
       console.error("Perry Mason Bingo: failed to build the card", e);
