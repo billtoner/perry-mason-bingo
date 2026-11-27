@@ -364,6 +364,12 @@ test("lint-squares fails on low capacity, a one-member group, an over-long squar
   assert.match(wordy.stderr, /word "Supercalifragilistic" is 20 chars/);
   assert.strictEqual(lint(plain(25).concat(["strangulation is-hyphenated-words-fine"])).status, 0);   // 13 is allowed; hyphens break
 
+  // a square that starts with "#" would be swallowed as a comment; header comments with "|" are fine
+  const hashed = lint(["# format: text | weight | group"].concat(plain(25), ["#1 suspect is innocent | 3"]));
+  assert.strictEqual(hashed.status, 1);
+  assert.match(hashed.stderr, /line 27: "#1 suspect is innocent \| 3" starts with "#"/);
+  assert.strictEqual(lint(["# format: text | weight | group"].concat(plain(25), ["# rare ones below"])).status, 0);
+
   const warned = lint(plain(25).concat(["Bad weight | 9"]));
   assert.strictEqual(warned.status, 1);
   assert.match(warned.stderr, /invalid weight "9"/);

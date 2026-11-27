@@ -12,8 +12,8 @@ const text = fs.readFileSync(file, "utf8");
 const warnings = [];
 const squares = parseSquares(text, (m) => warnings.push(m));
 
-// A square longer than this runs out of lines inside a 5x5 cell at phone widths: cells are
-// overflow:hidden, so the extra text is silently cut off.
+// A square longer than this needs more lines than a square 5x5 cell holds at phone widths. The
+// page never cuts text off — the cell's row grows instead — so this limit keeps the grid tidy.
 const MAX_LEN = 42;
 // A single word longer than this doesn't fit across a phone-width cell and has to be split
 // mid-word. 13 is the longest in the list today ("strangulation"); hyphens are break points.
@@ -46,6 +46,18 @@ squares.forEach((s) => {
       ok = false;
     }
   });
+});
+// A square whose text starts with "#" is read as a comment and silently never appears. Past the
+// header block, a "#" line with a "|" in it looks like a square, not a comment.
+let pastHeader = false;
+text.split(/\r?\n/).forEach((line, idx) => {
+  const t = line.trim();
+  if (!t) return;
+  if (t.charAt(0) !== "#") { pastHeader = true; return; }
+  if (pastHeader && t.includes("|")) {
+    console.error(`FAIL: squares.txt line ${idx + 1}: "${t}" starts with "#", so it is a comment and will never be dealt. Reword the square, or drop the "|" if it really is a comment.`);
+    ok = false;
+  }
 });
 warnings.forEach((w) => { console.error("FAIL: " + w); ok = false; });
 

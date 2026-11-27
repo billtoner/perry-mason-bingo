@@ -9,7 +9,18 @@
 <link rel="canonical" href="https://perrymason.gamesmarts.net/">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Libre+Franklin:ital,wght@0,400;0,600;0,700;1,400&display=swap">
+<!-- Web fonts load without blocking first paint: fetched as a "print" sheet, then switched on. If Google is
+     slow or blocked the page still renders at once in the fallback fonts declared in --display / --body. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Libre+Franklin:ital,wght@0,400;0,600;0,700;1,400&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Libre+Franklin:ital,wght@0,400;0,600;0,700;1,400&display=swap"></noscript>
+<meta name="theme-color" content="#f4efe2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#15130f" media="(prefers-color-scheme: dark)">
+<meta property="og:title" content="Perry Mason Bingo">
+<meta property="og:description" content="A play-along bingo card for watching Perry Mason. Tap a square when it happens on screen.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://perrymason.gamesmarts.net/">
+<!-- Inline icon (an oxblood square with a cream B): no extra file to deploy, and no /favicon.ico 404 on every visit. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%237a1f1f'/%3E%3Ctext x='16' y='24' font-family='Georgia,serif' font-size='24' text-anchor='middle' fill='%23f7ecd9'%3EB%3C/text%3E%3C/svg%3E">
 <style>
 /* Layout: a single vintage-courtroom "playbill" card, centered; heavy black-ruled grid (4x4 or 5x5) you tap along to while watching; a win flashes a BINGO overlay across the card, then leaves an oxblood border. */
 :root {
@@ -71,12 +82,11 @@ h1{
   padding:14px;
 }
 .card-head{
-  display:flex; align-items:baseline; justify-content:space-between;
+  /* Neither label breaks mid-phrase (nowrap below). When both don't fit on one line (320px phone with a
+     ten-digit seed, or a large browser font) the number wraps to its own line instead of overflowing the card. */
+  display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between;
   gap:10px; padding:0 2px 10px; border-bottom:2px solid var(--rule); margin-bottom:12px;
 }
-/* Neither label breaks mid-phrase. When both don't fit on one line (320px phone with a ten-digit
-   seed, or a large browser font) the number drops to its own line instead of overflowing the card. */
-.card-head{ flex-wrap:wrap; }
 .card-head .k{ font-family:var(--display); font-size:clamp(.85rem, 4.4vw, 1.05rem); white-space:nowrap; }
 .card-head .n{ font-size:.72rem; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); white-space:nowrap; }
 
@@ -208,7 +218,8 @@ footer{
       <span class="n" id="cardno">Card &mdash;</span>
       <span class="n printonly" id="printid"></span>
     </div>
-    <div class="grid" id="grid" role="group" aria-label="Bingo card"></div>
+    <!-- Starts as a status panel so a slow first load reads as "loading", not as a broken empty card; the script replaces it. -->
+    <div class="grid is-error" id="grid" role="group" aria-label="Bingo card"><p class="loaderr">Dealing the card&hellip;</p><noscript><p class="loaderr">This game needs JavaScript turned on.</p></noscript></div>
   </div>
 
   <div class="controls">
@@ -248,6 +259,7 @@ footer{
   var grid = document.getElementById("grid");
   var winlive = document.getElementById("winlive");   // sr-only live region, announced on a win
   var cardno = document.getElementById("cardno");
+  var printid = document.getElementById("printid");
   var rowword = document.getElementById("rowword");
   var btn4 = document.getElementById("size4");
   var btn5 = document.getElementById("size5");
@@ -379,7 +391,7 @@ footer{
       grid.appendChild(c);
     }
     cardno.textContent = "Card #" + cur.seed;   // the real seed: reproducible and matches the share link
-    document.getElementById("printid").textContent = "seed " + cur.seed + " · " + cur.size + "×" + cur.size;
+    printid.textContent = "seed " + cur.seed + " · " + cur.size + "×" + cur.size;
     updateHowto();
     updateSizeButtons();
     checkWin(false);   // a card restored already won shows its border, without replaying the overlay
@@ -450,6 +462,7 @@ footer{
   });
   grid.addEventListener("keydown", function(e){
     if (e.key !== "Enter" && e.key !== " ") return;
+    if (e.repeat){ e.preventDefault(); return; }   // a held key marks once; it must not flicker the square (or scroll)
     var cell = e.target.closest(".cell"); if (!cell) return;
     e.preventDefault();
     toggle(parseInt(cell.dataset.i, 10));
@@ -536,7 +549,7 @@ footer{
       b.textContent = "Try again";
       b.style.display = "block";
       b.style.margin = "4px auto 0";
-      b.addEventListener("click", load);
+      b.addEventListener("click", function(){ load(true); });
       grid.appendChild(b);
     }
     cardno.textContent = "Card —";
@@ -558,6 +571,7 @@ footer{
   // so recipients still get that exact card. First-time visitors get a fresh random card.
   // The precedence itself lives in Bingo.resolveStart, where it is unit-tested.
   var start = Bingo.resolveStart(readSeedFromUrl(), readSizeFromUrl(), readLast());
+  // One-time migration (added 2026-11-27; safe to delete after mid-2027, as is adoptLegacyMarks):
   try { localStorage.removeItem("pmb_size"); } catch(e){}   // retired key: the size now travels with pmb_last
   cur.size = start.size;     // reflect the right size on the toggle and how-to before the first card paints
   updateSizeButtons();
@@ -567,8 +581,9 @@ footer{
   // flaky Wi-Fi) still deals the card: seed, size and marks are already local, only the list isn't.
   var SQUARES_KEY = "pmb_squares";
   // A body is usable only if it parses to enough squares for the smallest card. That rejects
-  // markup, and also a plain-text or JSON error page or a download cut short — anything a captive
-  // portal or a misbehaving host can return with a 200. Returns the parsed list, or null.
+  // markup and a plain-text or JSON error page — what a captive portal or a misbehaving host
+  // returns with a 200. It cannot tell a list cut short above that size from a short list; deal()
+  // copes with one that can't fill the remembered size. Returns the parsed list, or null.
   var MIN_SQUARES = 16;
   function usableSquares(text){
     if (!Bingo.looksLikeSquares(text)) return null;
@@ -581,17 +596,42 @@ footer{
   function cacheSquares(text){ try { localStorage.setItem(SQUARES_KEY, text); } catch(e){} }
 
   var loading = false;   // one request at a time: extra "Try again" taps must not start parallel fetches
-  function load(){
+  var SOFT_WAIT_MS = 3000, HARD_WAIT_MS = 10000;
+
+  // Deal the opening card from a squares list. If the remembered size can't be filled from this
+  // list, fall back to the default size rather than dead-ending on an error with no way out.
+  function deal(list, note){
+    try {
+      SQUARES = list;
+      adoptLegacyMarks();   // bound any pre-existing mark keys before we add more
+      var seed = start.seed === null ? randomSeed() : start.seed;
+      if (!build(seed, start.size, false, start.own) && start.size !== Bingo.DEFAULT_SIZE) build(seed, Bingo.DEFAULT_SIZE, false, start.own);
+    } catch(e){
+      // a bug in build/render, not a load failure — label and log it distinctly (retry can't help)
+      console.error("Perry Mason Bingo: failed to build the card", e);
+      showError("Something went wrong building the card. Reload the page to try again.", false);
+      return;
+    }
+    if (note && loaded) flash(note);
+  }
+
+  function load(retry){
     if (loading) return;
     loading = true;
-    if (grid.classList.contains("is-error")) showError("Loading…");   // a retry: replace the stale error and its button
-    var saved = cachedSquares();
+    if (retry) showError("Loading…");   // replace the stale error and its button
+    var saved = cachedSquares(), dealt = false;
     var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
-    // with a saved list to fall back on, don't leave the card blank for long on a hung connection
-    var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, saved ? 3000 : 10000) : null;
+    var hard = ctrl ? setTimeout(function(){ ctrl.abort(); }, HARD_WAIT_MS) : null;
+    // With a saved list in hand, don't leave the card blank on a slow connection: after a short
+    // wait, deal from the saved copy — but let the request run on, so a list that does arrive
+    // still refreshes the saved copy for next time.
+    var soft = saved ? setTimeout(function(){
+      soft = null; dealt = true;
+      deal(saved, "Slow connection — using the squares list saved in this browser.");
+    }, SOFT_WAIT_MS) : null;
     var opts = { cache: "no-cache" };
     if (ctrl) opts.signal = ctrl.signal;
-    function settled(){ if (timer) clearTimeout(timer); loading = false; }
+    function settled(){ if (hard) clearTimeout(hard); if (soft) clearTimeout(soft); loading = false; }
     fetch("squares.txt", opts)
       .then(function(r){
         if (!r.ok) throw new Error("HTTP " + r.status);
@@ -601,30 +641,16 @@ footer{
         // a 200 that isn't the list (captive portal, host fallback page) is a load failure, not squares
         var list = usableSquares(text);
         if (!list) throw new Error("response is not a usable squares list");
-        return { list: list, text: text, offline: false };
+        settled();
+        cacheSquares(text);
+        if (!dealt) deal(list);
       })
       .catch(function(err){
+        settled();
         console.error("Perry Mason Bingo: couldn’t load squares.txt", err);
-        if (!saved) throw err;
-        return { list: saved, offline: true };
-      })
-      .then(function(res){
-        settled();
-        try {
-          SQUARES = res.list;
-          adoptLegacyMarks();   // bound any pre-existing mark keys before we add more
-          build(start.seed === null ? randomSeed() : start.seed, start.size, false, start.own);
-        } catch(e){
-          // a bug in build/render, not a load failure — label and log it distinctly (retry can't help)
-          console.error("Perry Mason Bingo: failed to build the card", e);
-          showError("Something went wrong building the card. Reload the page to try again.", false);
-          return;
-        }
-        if (res.offline) flash("Offline — using the squares list saved in this browser.");
-        else if (loaded) cacheSquares(res.text);   // only a list that actually dealt a card is worth keeping
-      }, function(){
-        settled();
-        showError("Couldn’t load the squares list.", true);
+        if (dealt) return;   // already playing from the saved list
+        if (saved) deal(saved, "Offline — using the squares list saved in this browser.");
+        else showError("Couldn’t load the squares list.", true);
       });
   }
   load();

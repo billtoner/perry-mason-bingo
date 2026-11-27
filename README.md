@@ -61,7 +61,7 @@ Squares live in `squares.txt`, one per line:
 - `weight` 5 = happens almost every episode (easy mark); 1 = rare.
 - `group` (optional third field) marks mutually-exclusive squares; at most one square per
   group lands on a card.
-- Blank lines and lines starting with `#` are ignored.
+- Blank lines and lines starting with `#` are ignored — so a square can't begin with `#`.
 - Keep at least 25 real squares (a 5×5 card needs 25), counting each group once since a group
   puts at most one square on a card. The more squares, the more cards vary.
 - A group needs two or more members; a one-member group is treated as a typo.
@@ -104,6 +104,10 @@ visitor can't run a cached, stale `bingo.js` (an old parser or draw) against a f
 `squares.txt`. The deploy job stamps `?v=` with the commit SHA on every publish, so there is
 nothing to bump by hand; the `?v=dev` in the repo is only what a local server sees. If you host
 the files some other way, replace `dev` with something that changes on each release.
+
+Hosting a copy somewhere else? Two things in `index.html` point at this site and should be changed
+or removed first: the `<link rel="canonical">` / `og:url` address in the head, and the GoatCounter
+`<script>` at the bottom (otherwise your page views are counted on this site's stats server).
 `squares.txt` itself is always fetched `cache: no-cache`.
 
 ## A note on copyright

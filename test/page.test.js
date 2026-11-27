@@ -59,6 +59,7 @@ function makeElement(tag) {
 // opts.fetch replaces the squares.txt response; opts.bingo: false simulates bingo.js failing to load.
 async function openPage(opts = {}) {
   const store = opts.storage || {};
+  const blocked = () => { if (opts.storageBlocked) throw new Error("SecurityError: storage is blocked"); };
   const els = {};
   IDS.forEach((id) => { els[id] = makeElement("div"); els[id].id = id; });
   // the static markup's nesting that the script relies on: cells live in #grid
@@ -82,9 +83,9 @@ async function openPage(opts = {}) {
   const page = {
     els, body, store, loc, win, logged,
     fetches: 0, printed: 0, confirms: [],
-    press(el, key) {
+    press(el, key, repeat) {
       let prevented = false;
-      for (let n = el; n; n = n.parent) (n.listeners.keydown || []).forEach((fn) => fn({ target: el, key, preventDefault() { prevented = true; } }));
+      for (let n = el; n; n = n.parent) (n.listeners.keydown || []).forEach((fn) => fn({ target: el, key, repeat: !!repeat, preventDefault() { prevented = true; } }));
       return prevented;
     },
     marked: () => page.cells().filter((c) => c.classList.contains("marked")).length,
@@ -94,7 +95,13 @@ async function openPage(opts = {}) {
       if (el.disabled) return;   // a disabled button swallows the click, as in a browser
       for (let n = el; n; n = n.parent) (n.listeners.click || []).forEach((fn) => fn({ target: el, preventDefault() {} }));
     },
-    runTimers() { const due = [...timers.values()]; timers.clear(); due.forEach((fn) => fn()); },
+    // Fire pending timers; with maxMs, only those due within that many ms (time itself is not simulated).
+    runTimers(maxMs) {
+      const due = [...timers].filter(([, t]) => maxMs === undefined || t.ms <= maxMs);
+      due.forEach(([id]) => timers.delete(id));
+      due.forEach(([, t]) => t.fn());
+    },
+    delays: () => [...timers.values()].map((t) => t.ms).sort((a, b) => a - b),
     settle: () => new Promise((r) => setImmediate(r)),
     async popTo(url) { loc.href = new URL(url, ORIGIN).href; (win.listeners.popstate || []).forEach((fn) => fn({})); },
   };
@@ -107,15 +114,16 @@ async function openPage(opts = {}) {
     },
     location: loc,
     history: {
-      pushState(_s, _t, url) { loc.href = new URL(url, loc.href).href; page.pushes = (page.pushes || 0) + 1; },
-      replaceState(_s, _t, url) { loc.href = new URL(url, loc.href).href; },
+      pushState(_s, _t, url) { if (opts.historyThrows) throw new Error("SecurityError"); loc.href = new URL(url, loc.href).href; page.pushes = (page.pushes || 0) + 1; },
+      replaceState(_s, _t, url) { if (opts.historyThrows) throw new Error("SecurityError"); loc.href = new URL(url, loc.href).href; },
     },
     localStorage: {
-      getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null),
-      setItem: (k, v) => { if (opts.storageFull) throw new Error("QuotaExceededError"); store[k] = String(v); },
-      removeItem: (k) => { delete store[k]; },
-      key: (i) => Object.keys(store)[i] || null,
-      get length() { return Object.keys(store).length; },
+      // storageFull: writes throw (quota). storageBlocked: every access throws (site data blocked in Safari).
+      getItem: (k) => { blocked(); return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null; },
+      setItem: (k, v) => { blocked(); if (opts.storageFull) throw new Error("QuotaExceededError"); store[k] = String(v); },
+      removeItem: (k) => { blocked(); delete store[k]; },
+      key: (i) => { blocked(); return Object.keys(store)[i] || null; },
+      get length() { blocked(); return Object.keys(store).length; },
     },
     navigator: opts.navigator || {},
     // seeded, so the cards dealt in these tests are the same on every run and a failure reproduces
@@ -124,7 +132,7 @@ async function openPage(opts = {}) {
       page.fetches++;
       return opts.fetch ? opts.fetch(...args) : Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve(SQUARES_TXT) });
     },
-    setTimeout: (fn) => { const id = nextTimer++; timers.set(id, fn); return id; },
+    setTimeout: (fn, ms) => { const id = nextTimer++; timers.set(id, { fn, ms }); return id; },
     clearTimeout: (id) => { timers.delete(id); },
     console: { error: (...a) => logged.push(a.join(" ")), warn() {}, log() {} },
     Bingo: opts.bingo === false ? undefined : Bingo,
@@ -310,15 +318,112 @@ test("a hung request is aborted by the timeout and ends in the retry panel, or t
   const p = await openPage({ fetch: hang });
   assert.strictEqual(p.cells().length, 0);
   assert.ok(!p.els.grid.classList.contains("is-error"), "still waiting");
+  assert.deepStrictEqual(p.delays(), [10000], "no saved list: one 10-second abort timer and nothing sooner");
+  p.runTimers(9999);
+  assert.ok(!p.els.grid.classList.contains("is-error"), "not given up before the 10 seconds are up");
   p.runTimers();                                            // the abort timer fires
   await p.settle(); await p.settle();
   assert.ok(p.els.grid.classList.contains("is-error"));
   assert.ok(p.els.grid.children.find((c) => c.tagName === "button"));
 
   const saved = await openPage({ fetch: hang, storage: { pmb_squares: SQUARES_TXT } });
+  assert.deepStrictEqual(saved.delays(), [3000, 10000], "with a saved list: a 3-second soft wait, then the 10-second abort");
   saved.runTimers();
   await saved.settle(); await saved.settle();
   assert.strictEqual(saved.cells().length, 16);
+
+  // headers arrive but the body never does: the abort must still be armed
+  const bodyHang = (_url, o) => Promise.resolve({ ok: true, text: () => new Promise((_res, rej) => o.signal.addEventListener("abort", () => rej(new Error("aborted")))) });
+  const b = await openPage({ fetch: bodyHang });
+  assert.deepStrictEqual(b.delays(), [10000], "the timer is still pending after the headers");
+  b.runTimers();
+  await b.settle(); await b.settle();
+  assert.ok(b.els.grid.classList.contains("is-error"));
+  assert.ok(b.els.grid.children.find((c) => c.tagName === "button"));
+});
+
+test("slow connection with a saved list: play from the saved copy at 3s, and still refresh it when the list arrives", async () => {
+  let arrive;
+  const slow = () => new Promise((res) => { arrive = () => res({ ok: true, text: () => Promise.resolve(SQUARES_TXT + "\nA brand new square | 3\n") }); });
+  const p = await openPage({ url: "?seed=11&size=4", fetch: slow, storage: { pmb_squares: SQUARES_TXT } });
+  assert.strictEqual(p.cells().length, 0, "waits for the network first");
+  p.runTimers(3000);                                        // the soft wait elapses; the request is NOT aborted
+  assert.strictEqual(p.cells().length, 16);
+  assert.match(p.els.copymsg.textContent, /Slow connection/);
+  assert.deepStrictEqual(p.delays().filter((ms) => ms === 10000), [10000], "the request is still allowed to finish");
+  const before = p.cells().map((c) => c.children[0].textContent);
+  p.click(p.cells()[2]);
+
+  arrive();
+  await p.settle(); await p.settle();
+  assert.match(p.store.pmb_squares, /A brand new square/, "the saved copy is refreshed for next time");
+  assert.deepStrictEqual(p.cells().map((c) => c.children[0].textContent), before, "the card in play is not re-dealt under the player");
+  assert.strictEqual(p.marked(), 1);
+  assert.ok(!p.delays().includes(10000), "the abort timer is cleared once the request settles");
+
+  // a fast answer never shows the saved-list notice
+  const fast = await openPage({ storage: { pmb_squares: SQUARES_TXT } });
+  assert.strictEqual(fast.cells().length, 16);
+  assert.strictEqual(fast.els.copymsg.textContent, "");
+  assert.deepStrictEqual(fast.delays(), []);
+});
+
+test("a remembered 5x5 that the list can't fill opens as 4x4 instead of dead-ending", async () => {
+  const twenty = Array.from({ length: 20 }, (_, i) => "Square " + i + " | 3").join("\n");
+  const p = await openPage({ storage: { pmb_last: "31_5" }, fetch: () => Promise.resolve({ ok: true, text: () => Promise.resolve(twenty) }) });
+  assert.strictEqual(p.cells().length, 16);
+  assert.ok(!p.els.grid.classList.contains("is-error"));
+  assert.strictEqual(p.els.cardno.textContent, "Card #31");
+  assert.strictEqual(pressed(p.els.size4), "true");
+  assert.strictEqual(p.els.new.disabled, false);
+});
+
+test("the page still deals a card when storage or history are unusable; a build bug is labelled as one", async () => {
+  const noStore = await openPage({ storageBlocked: true });   // every localStorage access throws
+  assert.strictEqual(noStore.cells().length, 16);
+  noStore.click(noStore.cells()[0]);
+  assert.strictEqual(noStore.marked(), 1);
+  assert.match(noStore.els.copymsg.textContent, /can’t be saved/);
+  noStore.click(noStore.els.new);
+  assert.strictEqual(noStore.cells().length, 16);
+
+  const noHistory = await openPage({ historyThrows: true });
+  assert.strictEqual(noHistory.cells().length, 16);
+  noHistory.click(noHistory.els.new);
+  assert.strictEqual(noHistory.cells().length, 16, "New card works even if the address can't be updated");
+
+  // an exception inside build(): not a load failure, so no pointless Try again
+  const realPick = Bingo.weightedPick;
+  Bingo.weightedPick = () => { throw new Error("boom"); };
+  try {
+    const broken = await openPage();
+    assert.match(broken.els.grid.children[0].textContent, /Something went wrong building the card/);
+    assert.ok(!broken.els.grid.children.find((c) => c.tagName === "button"));
+    assert.ok(broken.logged.some((l) => /failed to build the card/.test(l)));
+    assert.strictEqual(broken.els.new.disabled, true);
+  } finally {
+    Bingo.weightedPick = realPick;
+  }
+});
+
+test("the cell CSS that keeps text from being clipped is still in place", () => {
+  // Layout can't run in this stub, so this pins the three rules the fix depends on. Clipped cell
+  // text was fixed twice (overflow-wrap, then growing rows); measured clean in a browser at
+  // 320-1200px on both boards. If you change these rules, re-measure before updating this test.
+  const css = HTML.match(/<style>([\s\S]*?)<\/style>/)[1].replace(/\/\*[\s\S]*?\*\//g, "");
+  const rule = (sel) => {
+    const m = css.match(new RegExp("(?:^|})\\s*" + sel.replace(/[.:]/g, "\\$&") + "\\s*\\{([^}]*)\\}"));
+    assert.ok(m, "missing CSS rule " + sel);
+    return m[1];
+  };
+  const cell = rule(".cell");
+  assert.ok(!/overflow\s*:\s*hidden/.test(cell), ".cell must not clip its text");
+  assert.ok(!/aspect-ratio/.test(cell), ".cell must be free to grow taller than it is wide");
+  assert.ok(!/min-height\s*:\s*0/.test(cell), ".cell must keep its content-based minimum height");
+  assert.match(cell, /overflow-wrap\s*:\s*anywhere/, "long words must break rather than overflow sideways");
+  assert.match(cell, /min-width\s*:\s*0/);
+  assert.match(rule(".cell::before"), /padding-bottom\s*:\s*100%/, "the strut is what keeps cells square");
+  assert.match(rule(".cell span"), /min-width\s*:\s*0/);
 });
 
 test("share: native sheet first, clipboard fallback, silent on dismiss, and always the card's own link", async () => {
@@ -371,6 +476,11 @@ test("keyboard: Enter and Space mark the focused square; other keys do nothing",
   p.press(cell, " ");
   assert.ok(!cell.classList.contains("marked"));
   assert.strictEqual(cell.getAttribute("aria-pressed"), "false");
+  p.press(cell, "Enter");
+  assert.strictEqual(p.press(cell, "Enter", true), true, "a held key is swallowed");
+  p.press(cell, " ", true); p.press(cell, " ", true);
+  assert.ok(cell.classList.contains("marked"), "key repeat does not flicker the mark");
+  p.press(cell, "Enter");
   assert.strictEqual(p.press(cell, "a"), false);
   assert.strictEqual(p.press(cell, "Tab"), false);
   assert.strictEqual(p.marked(), 0);
