@@ -30,7 +30,8 @@ Live at **https://perrymason.gamesmarts.net** (see `CNAME`).
   identical board (the link carries the card, not your marks).
 - **No backend, no accounts, no cookies.** The game runs entirely in the browser. What it stores
   stays in this browser's local storage: the last card you played (seed and size), your marks
-  for up to 24 recent cards, and a copy of the squares list so a reload still works offline. The page loads a self-hosted, cookie-less
+  for up to 24 recent cards, and a copy of the squares list so the card still loads on a flaky connection (not a full
+  offline mode: the page itself still has to come from the network or the browser's cache). The page loads a self-hosted, cookie-less
   [GoatCounter](https://www.goatcounter.com/) script that keeps an anonymous count of page
   views (all cards are counted as one page), and web fonts from Google Fonts.
 
@@ -65,7 +66,8 @@ Squares live in `squares.txt`, one per line:
   puts at most one square on a card. The more squares, the more cards vary.
 - A group needs two or more members; a one-member group is treated as a typo.
 - Keep each square to 42 characters or fewer, and each single word to 13 or fewer (hyphenate
-  longer ones), so the text fits a cell on a phone.
+  longer ones), so the text fits a square cell on a phone. (A cell grows rather than cutting
+  text off, so these limits keep the grid tidy; they are not what prevents clipping.)
 
 The lint (`node scripts/lint-squares.js`) enforces all of the above and blocks the deploy.
 
@@ -81,8 +83,7 @@ node --test                   # unit tests
 node scripts/lint-squares.js  # content lint
 ```
 
-CI runs both on pushes to `main` and on pull requests — after the push, and not at all for a
-branch without a PR. To catch a bad `squares.txt` edit before
+CI runs on pull requests and on pushes to `main`. A branch with no PR gets no CI run. To catch a bad `squares.txt` edit before
 it leaves your machine, enable the bundled pre-push hook once per clone:
 
 ```sh

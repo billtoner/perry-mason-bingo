@@ -118,15 +118,17 @@
     return { seed: parseInt(m[1], 10) >>> 0, size: parseInt(m[2], 10) };
   }
 
-  // Cheap sanity check on a fetched squares.txt body. A captive portal or a misconfigured host
+  // Cheap first check on a fetched squares.txt body. A captive portal or a misconfigured host
   // can answer 200 with an HTML page; parsed as squares that would deal a card of markup.
+  // (The page additionally requires the body to parse to enough squares for a card.)
   function looksLikeSquares(text) {
     return typeof text === "string" && /\S/.test(text) && !/^[\s﻿]*</.test(text);
   }
 
   // --- Startup and storage decisions (pure, so the page's state transitions can be tested) ---
 
-  // The one definition of "a legal board size" and of the default; the page and the readers above use these.
+  // What counts as a legal board size, and the default. The readers above and the page's build()
+  // use these; the page still names the two sizes itself where it must (its 4x4/5x5 buttons, "Four"/"Five").
   var DEFAULT_SIZE = 4;   // board for a first-time visitor, and for a ?seed= link that carries no size
   function validSize(n) { return n === 4 || n === 5; }
 

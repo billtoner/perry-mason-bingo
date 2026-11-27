@@ -5,7 +5,8 @@
 #   (e.g. the "murder" method squares). A group needs 2+ members.
 # Add a square by typing a new line. Blank lines and lines starting with "#" are ignored.
 # A card uses N*N of these (16 for 4x4, 25 for 5x5); keep at least 25 (counting a group once).
-# Keep each square to 42 characters or fewer so it fits a 5x5 cell on a phone.
+# Keep each square to 42 characters or fewer so it fits a 5x5 cell on a phone, and each single
+#   word to 13 characters or fewer (hyphenate longer ones) so it fits across a cell.
 
 Judge bangs the gavel | 2
 Defendant is having an affair | 2

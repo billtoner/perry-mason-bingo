@@ -11,6 +11,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:   # re-publish by hand (e.g. after a Pages reset) without an empty commit; deploys only from main
 
 permissions:
   contents: read
@@ -18,6 +19,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -30,8 +32,9 @@ jobs:
 
   deploy:
     needs: test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     # Only deploys queue behind each other (never cancelling one mid-publish). Scoped to this job
     # so PR test runs neither wait on a deploy nor displace a pending one.
     concurrency:

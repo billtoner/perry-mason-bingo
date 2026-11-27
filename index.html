@@ -48,7 +48,6 @@ body{
   padding-block:28px 40px;
   display:flex; flex-direction:column; align-items:center; gap:18px;
 }
-img{ max-width:100%; }
 [hidden]{ display:none !important; }
 .printonly{ display:none; }
 .wrap{ width:100%; max-width:560px; display:flex; flex-direction:column; gap:18px; }
@@ -75,15 +74,18 @@ h1{
   display:flex; align-items:baseline; justify-content:space-between;
   gap:10px; padding:0 2px 10px; border-bottom:2px solid var(--rule); margin-bottom:12px;
 }
-.card-head .k{ font-family:var(--display); font-size:1.05rem; }
-.card-head .n{ font-size:.72rem; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }
+/* Neither label breaks mid-phrase. When both don't fit on one line (320px phone with a ten-digit
+   seed, or a large browser font) the number drops to its own line instead of overflowing the card. */
+.card-head{ flex-wrap:wrap; }
+.card-head .k{ font-family:var(--display); font-size:clamp(.85rem, 4.4vw, 1.05rem); white-space:nowrap; }
+.card-head .n{ font-size:.72rem; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); white-space:nowrap; }
 
 .grid{
   display:grid; grid-template-columns:repeat(4,minmax(0,1fr));
   border-top:2px solid var(--rule); border-left:2px solid var(--rule);
 }
 .cell{
-  position:relative; aspect-ratio:1/1; display:flex; align-items:center; justify-content:center;
+  position:relative; display:flex; align-items:center; justify-content:center;
   /* size-aware text: scales with the viewport between a floor (10px on 4x4, 8px on 5x5 at the
      default font size) and a 15px ceiling. Both bounds are in rem so the reader's font-size setting moves them. */
   text-align:center; padding:2px; font-size:clamp(calc(1.125rem - .125rem * var(--n,4)), calc(13vw / var(--n,4)), .9375rem); line-height:1.12;
@@ -94,8 +96,17 @@ h1{
   /* A word wider than the cell must break, never clip: "anywhere" (unlike break-word) also lets
      the flex-item span shrink below its longest word; hyphens:auto makes the break a tidy one. */
   -webkit-hyphens:auto; hyphens:auto; overflow-wrap:anywhere;
-  min-width:0; min-height:0; overflow:hidden;   /* let 1fr tracks shrink; clip rather than overflow the card */
+  /* Text is never clipped. Width: 1fr tracks may shrink (min-width:0) and words break to fit.
+     Height: no min-height:0 and no overflow:hidden, so a cell whose text needs more lines than a
+     square holds (long square on a small phone, or a large browser font) grows, and its row with it.
+     A slightly taller row beats cut-off text; the lint's length limits keep that the rare case. */
+  min-width:0;
+  touch-action:manipulation;   /* quick successive taps mark squares; they are not a double-tap zoom */
 }
+/* Squareness comes from this zero-width strut (percentage padding = the cell's own width), not
+   from aspect-ratio: it sets a minimum height only, so a cell can grow, and since the cell's
+   height stays auto its row mates stretch to match instead of leaving a ragged row. */
+.cell::before{ content:""; width:0; padding-bottom:100%; }
 .cell.tint{ background:var(--tint); }
 @media (hover:hover){ .cell:hover{ color:var(--hover); } }
 .cell.marked{ background:var(--accent); color:var(--accent-ink); }
@@ -134,6 +145,7 @@ button{
   font-family:var(--body); font-weight:700; font-size:.82rem; letter-spacing:.04em;
   padding:11px 18px; border:2px solid var(--rule); background:var(--card); color:var(--ink);
   cursor:pointer; transition:background .12s ease, color .12s ease, transform .05s ease;
+  touch-action:manipulation;
 }
 button.primary{ background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
 @media (hover:hover){
@@ -149,7 +161,7 @@ button:focus-visible{ outline:3px solid var(--brass); outline-offset:2px; }
 .sizes button.active, .sizes button.active:hover{ background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
 
 .share{ text-align:center; font-size:.76rem; color:var(--muted); }
-.share button{ font:inherit; font-weight:700; padding:7px 12px; }
+.share button{ font:inherit; font-weight:700; padding:13px 14px; }   /* same ~44px touch target as the main controls */
 #copymsg{ margin-left:8px; color:var(--accent); font-style:italic; }
 
 .howto{ font-size:.82rem; color:var(--muted); line-height:1.5; text-align:center; max-width:46ch; margin:0 auto; }
@@ -245,7 +257,7 @@ footer{
   var controls = ["size4", "size5", "new", "clear", "print", "copylink"].map(function(id){ return document.getElementById(id); });
   function setLoaded(v){
     loaded = v;
-    controls.forEach(function(b){ if (b) b.disabled = !v; });   // no card, nothing for them to act on
+    controls.forEach(function(b){ b.disabled = !v; });   // no card, nothing for them to act on
   }
   setLoaded(false);
   var wasWin = false;   // win state at the last check, so the overlay/announcement fire only on the transition
@@ -343,11 +355,11 @@ footer{
     syncUrl(push);
     if (own) saveLast();                            // remember this card so a bare revisit resumes it
     setLoaded(true);
+    return true;
   }
 
   function render(){
     var N = cur.size, total = N * N, i, row, col;
-    if (cur.picks.length !== total){ showError("Couldn't fill the card. Check squares.txt."); return; }   // never silently blank
     grid.classList.remove("is-error");
     grid.style.gridTemplateColumns = "repeat(" + N + ",minmax(0,1fr))";
     grid.style.setProperty("--n", N);                    // size-aware cell font
@@ -367,19 +379,20 @@ footer{
       grid.appendChild(c);
     }
     cardno.textContent = "Card #" + cur.seed;   // the real seed: reproducible and matches the share link
-    var pidEl = document.getElementById("printid");
-    if (pidEl) pidEl.textContent = "seed " + cur.seed + " · " + cur.size + "×" + cur.size;
+    document.getElementById("printid").textContent = "seed " + cur.seed + " · " + cur.size + "×" + cur.size;
     updateHowto();
     updateSizeButtons();
     checkWin(false);   // a card restored already won shows its border, without replaying the overlay
   }
 
   function updateHowto(){
-    if (rowword) rowword.textContent = (cur.size === 4 ? "Four" : "Five");
+    rowword.textContent = (cur.size === 4 ? "Four" : "Five");
   }
   function updateSizeButtons(){
-    if (btn4){ btn4.classList.toggle("active", cur.size === 4); btn4.setAttribute("aria-pressed", cur.size === 4 ? "true" : "false"); }
-    if (btn5){ btn5.classList.toggle("active", cur.size === 5); btn5.setAttribute("aria-pressed", cur.size === 5 ? "true" : "false"); }
+    [[btn4, 4], [btn5, 5]].forEach(function(p){
+      p[0].classList.toggle("active", cur.size === p[1]);
+      p[0].setAttribute("aria-pressed", cur.size === p[1] ? "true" : "false");
+    });
   }
 
   function toggle(i){
@@ -406,25 +419,29 @@ footer{
       endCelebration();
       document.body.classList.add("celebrate");
       celebrateTimer = setTimeout(endCelebration, CELEBRATE_MS);
-      if (winlive) winlive.textContent = "Bingo! Court is adjourned.";
+      winlive.textContent = "Bingo! Court is adjourned.";
     } else if (!win || !celebrate){
       endCelebration();
-      if (winlive) winlive.textContent = "";
+      winlive.textContent = "";
     }
     wasWin = win;
   }
 
+  // The address of the card on screen, built from state: just ?seed= and ?size=. Anything else the
+  // visitor arrived with (tracking tags a social app appended, an old #seed hash) is dropped, so
+  // it neither lingers in the address bar nor rides along in a shared link.
+  function cardUrl(){
+    var u = new URL(location.href);
+    u.search = ""; u.hash = "";
+    u.searchParams.set("seed", cur.seed);
+    u.searchParams.set("size", cur.size);
+    return u.toString();
+  }
   function syncUrl(push){
     try {
-      var u = new URL(location.href);
-      u.searchParams.set("seed", cur.seed);
-      u.searchParams.set("size", cur.size);
-      u.hash = "";   // an old #seed link is now fully described by the query; don't let the stale hash ride along in shares
-      if (push) history.pushState(null, "", u.toString());
-      else history.replaceState(null, "", u.toString());
-    } catch(e){
-      try { history.replaceState(null, "", "#" + cur.seed); } catch(e2){ location.hash = String(cur.seed); }
-    }
+      if (push) history.pushState(null, "", cardUrl());
+      else history.replaceState(null, "", cardUrl());
+    } catch(e){}   // history can refuse (sandboxed frame, rate limit); the card still works, only the address is stale
   }
 
   grid.addEventListener("click", function(e){
@@ -457,14 +474,13 @@ footer{
   // Short-lived status line under the controls (aria-live): share results and build problems.
   var flashTimer = null, flashEl = document.getElementById("copymsg");
   function flash(text){
-    if (!flashEl) return;
     flashEl.textContent = text;
     if (flashTimer) clearTimeout(flashTimer);
     flashTimer = setTimeout(function(){ flashEl.textContent = ""; flashTimer = null; }, Math.max(2000, text.length * 70));
   }
   document.getElementById("copylink").addEventListener("click", function(){
-    if (!loaded) return;   // the URL has no card to share yet
-    var url = location.href;
+    if (!loaded) return;   // no card to share yet
+    var url = cardUrl();   // the card on screen, not whatever the address bar happens to say
     function copyToClipboard(){
       if (navigator.clipboard && navigator.clipboard.writeText){
         navigator.clipboard.writeText(url).then(function(){ flash("Link copied"); }, function(){ flash("Copy failed — copy the address bar"); });
@@ -487,14 +503,24 @@ footer{
   });
   // size change keeps the same seed; marks persist per size, so a mis-tap is reversible
   function setSize(n){ if (loaded && n !== cur.size) build(cur.seed, n, true, true); }
-  if (btn4) btn4.addEventListener("click", function(){ setSize(4); });
-  if (btn5) btn5.addEventListener("click", function(){ setSize(5); });
+  btn4.addEventListener("click", function(){ setSize(4); });
+  btn5.addEventListener("click", function(){ setSize(5); });
 
   window.addEventListener("popstate", function(){
     if (!loaded) return;
     var s = readSeedFromUrl(), z = readSizeFromUrl() || cur.size;
     var seed = (s === null) ? cur.seed : s;
-    if (seed !== cur.seed || z !== cur.size) build(seed, z, false, true);
+    // if that card can't be built the current one stays up, so put the address back in step with it
+    if ((seed !== cur.seed || z !== cur.size) && !build(seed, z, false, true)) syncUrl(false);
+  });
+
+  // The same card open in another tab or window: adopt its marks as they change, instead of the
+  // two copies silently overwriting each other on the next tap.
+  window.addEventListener("storage", function(e){
+    if (!loaded || e.key !== marksKey()) return;
+    var total = cur.size * cur.size;
+    cur.marks = Bingo.decodeMarks(e.newValue, total) || new Array(total).fill(false);   // null: cleared over there
+    render();
   });
 
   function showError(msg, retry){
@@ -514,7 +540,7 @@ footer{
       grid.appendChild(b);
     }
     cardno.textContent = "Card —";
-    if (winlive) winlive.textContent = "";
+    winlive.textContent = "";
     document.body.classList.remove("won");
     endCelebration();
     wasWin = false;
@@ -540,8 +566,17 @@ footer{
   // The last good squares.txt is kept in this browser so a reload on a dead connection (mid-episode,
   // flaky Wi-Fi) still deals the card: seed, size and marks are already local, only the list isn't.
   var SQUARES_KEY = "pmb_squares";
+  // A body is usable only if it parses to enough squares for the smallest card. That rejects
+  // markup, and also a plain-text or JSON error page or a download cut short — anything a captive
+  // portal or a misbehaving host can return with a 200. Returns the parsed list, or null.
+  var MIN_SQUARES = 16;
+  function usableSquares(text){
+    if (!Bingo.looksLikeSquares(text)) return null;
+    var list = Bingo.parseSquares(text, function(){});   // line-level warnings are the lint's job, not the player's console
+    return Bingo.capacity(list) >= MIN_SQUARES ? list : null;
+  }
   function cachedSquares(){
-    try { var t = localStorage.getItem(SQUARES_KEY); return Bingo.looksLikeSquares(t) ? t : null; } catch(e){ return null; }
+    try { return usableSquares(localStorage.getItem(SQUARES_KEY)); } catch(e){ return null; }
   }
   function cacheSquares(text){ try { localStorage.setItem(SQUARES_KEY, text); } catch(e){} }
 
@@ -550,8 +585,10 @@ footer{
     if (loading) return;
     loading = true;
     if (grid.classList.contains("is-error")) showError("Loading…");   // a retry: replace the stale error and its button
+    var saved = cachedSquares();
     var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
-    var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 10000) : null;
+    // with a saved list to fall back on, don't leave the card blank for long on a hung connection
+    var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, saved ? 3000 : 10000) : null;
     var opts = { cache: "no-cache" };
     if (ctrl) opts.signal = ctrl.signal;
     function settled(){ if (timer) clearTimeout(timer); loading = false; }
@@ -562,23 +599,23 @@ footer{
       })
       .then(function(text){
         // a 200 that isn't the list (captive portal, host fallback page) is a load failure, not squares
-        if (!Bingo.looksLikeSquares(text)) throw new Error("response is not a squares list");
-        return { text: text, offline: false };
+        var list = usableSquares(text);
+        if (!list) throw new Error("response is not a usable squares list");
+        return { list: list, text: text, offline: false };
       })
       .catch(function(err){
         console.error("Perry Mason Bingo: couldn’t load squares.txt", err);
-        var saved = cachedSquares();
-        if (saved === null) throw err;
-        return { text: saved, offline: true };
+        if (!saved) throw err;
+        return { list: saved, offline: true };
       })
       .then(function(res){
         settled();
         try {
-          SQUARES = Bingo.parseSquares(res.text);
+          SQUARES = res.list;
           adoptLegacyMarks();   // bound any pre-existing mark keys before we add more
           build(start.seed === null ? randomSeed() : start.seed, start.size, false, start.own);
         } catch(e){
-          // a bug in parse/build/render, not a load failure — label and log it distinctly (retry can't help)
+          // a bug in build/render, not a load failure — label and log it distinctly (retry can't help)
           console.error("Perry Mason Bingo: failed to build the card", e);
           showError("Something went wrong building the card. Reload the page to try again.", false);
           return;

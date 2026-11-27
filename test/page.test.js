@@ -74,14 +74,21 @@ async function openPage(opts = {}) {
   };
   const win = {
     listeners: {},
-    confirm: () => true,
-    print() { win.printed = (win.printed || 0) + 1; },
+    confirm: (msg) => { page.confirms.push(msg); return opts.confirm ? opts.confirm(msg) : true; },
+    print() { page.printed++; },
     addEventListener(type, fn) { (win.listeners[type] = win.listeners[type] || []).push(fn); },
   };
   if (opts.bingo !== false) win.Bingo = Bingo;
   const page = {
     els, body, store, loc, win, logged,
-    fetches: 0,
+    fetches: 0, printed: 0, confirms: [],
+    press(el, key) {
+      let prevented = false;
+      for (let n = el; n; n = n.parent) (n.listeners.keydown || []).forEach((fn) => fn({ target: el, key, preventDefault() { prevented = true; } }));
+      return prevented;
+    },
+    marked: () => page.cells().filter((c) => c.classList.contains("marked")).length,
+    fire(type, ev) { (win.listeners[type] || []).forEach((fn) => fn(ev || {})); },
     cells: () => els.grid.children.filter((c) => c.classList.contains("cell")),
     click(el) {
       if (el.disabled) return;   // a disabled button swallows the click, as in a browser
@@ -110,7 +117,9 @@ async function openPage(opts = {}) {
       key: (i) => Object.keys(store)[i] || null,
       get length() { return Object.keys(store).length; },
     },
-    navigator: {},
+    navigator: opts.navigator || {},
+    // seeded, so the cards dealt in these tests are the same on every run and a failure reproduces
+    Math: Object.assign(Object.create(Math), { random: Bingo.mulberry32(opts.rng === undefined ? 20261127 : opts.rng) }),
     fetch: (...args) => {
       page.fetches++;
       return opts.fetch ? opts.fetch(...args) : Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve(SQUARES_TXT) });
@@ -280,6 +289,156 @@ test("an old #seed link opens that card and the stale hash is dropped from the U
   assert.strictEqual(p.els.cardno.textContent, "Card #7");
   assert.strictEqual(p.loc.hash, "");
   assert.strictEqual(Bingo.readSeed(p.loc.search, ""), 7);
+});
+
+test("a 200 body that is plain text but not a usable list falls back to the saved list, or offers a retry", async () => {
+  const junk = () => Promise.resolve({ ok: true, text: () => Promise.resolve("Service temporarily unavailable\nPlease try again later\n") });
+  const none = await openPage({ fetch: junk });
+  assert.ok(none.els.grid.classList.contains("is-error"));
+  assert.match(none.els.grid.children[0].textContent, /Couldn’t load the squares list/);
+  assert.ok(none.els.grid.children.find((c) => c.tagName === "button"), "the player gets Try again, not a maintainer's message");
+  assert.strictEqual(none.store.pmb_squares, undefined);
+
+  const withSaved = await openPage({ fetch: junk, storage: { pmb_squares: SQUARES_TXT } });
+  assert.strictEqual(withSaved.cells().length, 16);
+  assert.match(withSaved.els.copymsg.textContent, /Offline/);
+  assert.strictEqual(withSaved.store.pmb_squares, SQUARES_TXT, "the good copy is not overwritten by junk");
+});
+
+test("a hung request is aborted by the timeout and ends in the retry panel, or the saved list", async () => {
+  const hang = (_url, o) => new Promise((_res, rej) => o.signal.addEventListener("abort", () => rej(new Error("aborted"))));
+  const p = await openPage({ fetch: hang });
+  assert.strictEqual(p.cells().length, 0);
+  assert.ok(!p.els.grid.classList.contains("is-error"), "still waiting");
+  p.runTimers();                                            // the abort timer fires
+  await p.settle(); await p.settle();
+  assert.ok(p.els.grid.classList.contains("is-error"));
+  assert.ok(p.els.grid.children.find((c) => c.tagName === "button"));
+
+  const saved = await openPage({ fetch: hang, storage: { pmb_squares: SQUARES_TXT } });
+  saved.runTimers();
+  await saved.settle(); await saved.settle();
+  assert.strictEqual(saved.cells().length, 16);
+});
+
+test("share: native sheet first, clipboard fallback, silent on dismiss, and always the card's own link", async () => {
+  const calls = [];
+  const url = "?seed=4242&size=5&utm_source=app#99";       // stray tracking tag and a stale hash
+  const expected = ORIGIN + "?seed=4242&size=5";
+
+  const native = await openPage({ url, navigator: { share: (d) => { calls.push(d); return Promise.resolve(); } } });
+  assert.strictEqual(native.loc.href, expected, "the address bar is cleaned to the card's own link");
+  native.click(native.els.copylink);
+  await native.settle();
+  assert.deepStrictEqual(calls, [{ title: "Perry Mason Bingo", url: expected }]);
+  assert.strictEqual(native.els.copymsg.textContent, "Shared");
+
+  const dismissed = await openPage({ url, navigator: {
+    share: () => Promise.reject(Object.assign(new Error("x"), { name: "AbortError" })),
+    clipboard: { writeText: () => { calls.push("clipboard"); return Promise.resolve(); } } } });
+  dismissed.click(dismissed.els.copylink);
+  await dismissed.settle();
+  assert.strictEqual(dismissed.els.copymsg.textContent, "", "dismissing the sheet is not an error");
+  assert.ok(!calls.includes("clipboard"));
+
+  const copied = [];
+  const fallback = await openPage({ url, navigator: {
+    share: () => Promise.reject(new Error("NotAllowedError")),
+    clipboard: { writeText: (t) => { copied.push(t); return Promise.resolve(); } } } });
+  fallback.click(fallback.els.copylink);
+  await fallback.settle(); await fallback.settle();
+  assert.deepStrictEqual(copied, [expected]);
+  assert.strictEqual(fallback.els.copymsg.textContent, "Link copied");
+
+  const refused = await openPage({ url, navigator: { clipboard: { writeText: () => Promise.reject(new Error("denied")) } } });
+  refused.click(refused.els.copylink);
+  await refused.settle();
+  assert.match(refused.els.copymsg.textContent, /Copy failed/);
+
+  const bare = await openPage({ url });                     // neither API: tell the player what to do
+  bare.click(bare.els.copylink);
+  assert.match(bare.els.copymsg.textContent, /Copy the page URL/);
+  bare.runTimers();
+  assert.strictEqual(bare.els.copymsg.textContent, "", "the status line clears itself");
+});
+
+test("keyboard: Enter and Space mark the focused square; other keys do nothing", async () => {
+  const p = await openPage();
+  const cell = p.cells()[3];
+  assert.strictEqual(p.press(cell, "Enter"), true, "default action is suppressed (no page scroll on Space)");
+  assert.ok(cell.classList.contains("marked"));
+  assert.strictEqual(cell.getAttribute("aria-pressed"), "true");
+  p.press(cell, " ");
+  assert.ok(!cell.classList.contains("marked"));
+  assert.strictEqual(cell.getAttribute("aria-pressed"), "false");
+  assert.strictEqual(p.press(cell, "a"), false);
+  assert.strictEqual(p.press(cell, "Tab"), false);
+  assert.strictEqual(p.marked(), 0);
+});
+
+test("declining a confirm keeps the card and its marks; no marks means no prompt; print prints", async () => {
+  let answer = false;
+  const p = await openPage({ confirm: () => answer });
+  const card = p.els.cardno.textContent;
+  p.click(p.els.new);                                       // nothing marked: nothing to lose, no prompt
+  assert.strictEqual(p.confirms.length, 0);
+  assert.notStrictEqual(p.els.cardno.textContent, card);
+
+  const kept = p.els.cardno.textContent;
+  p.click(p.cells()[1]); p.click(p.cells()[9]);
+  p.click(p.els.new);
+  assert.strictEqual(p.confirms.length, 1);
+  assert.strictEqual(p.els.cardno.textContent, kept, "Cancel keeps the card");
+  assert.strictEqual(p.marked(), 2);
+  p.click(p.els.clear);
+  assert.strictEqual(p.confirms.length, 2);
+  assert.strictEqual(p.marked(), 2, "Cancel keeps the marks");
+
+  answer = true;
+  p.click(p.els.clear);
+  assert.strictEqual(p.marked(), 0);
+  p.click(p.els.print);
+  assert.strictEqual(p.printed, 1);
+});
+
+test("saved marks are capped: the oldest card's marks are deleted from storage, legacy keys adopted", async () => {
+  const store = { "pmb_marks_1_4_legacy": "1000000000000000" };   // saved before the index existed
+  const p = await openPage({ storage: store });
+  assert.deepStrictEqual(JSON.parse(store.pmb_marks_index), ["pmb_marks_1_4_legacy"], "legacy key is tracked on load");
+  const keys = () => Object.keys(store).filter((k) => k.startsWith("pmb_marks_") && k !== "pmb_marks_index");
+  let firstKey = null;
+  for (let i = 0; i < 25; i++) {                            // 25 marked cards against a cap of 24 (+1 legacy)
+    p.click(p.cells()[0]);
+    if (i === 0) firstKey = keys().find((k) => !k.endsWith("legacy"));
+    p.click(p.els.new);
+  }
+  assert.strictEqual(keys().length, 24);
+  assert.ok(!("pmb_marks_1_4_legacy" in store), "the legacy key was oldest, so it went first");
+  assert.ok(!(firstKey in store), "then the first card played");
+  assert.deepStrictEqual(JSON.parse(store.pmb_marks_index).sort(), keys().sort(), "index and storage agree");
+});
+
+test("the same card in another tab: its marks are adopted instead of overwritten", async () => {
+  const p = await openPage({ url: "?seed=5&size=4" });
+  p.click(p.cells()[0]);
+  const key = Object.keys(p.store).find((k) => k.startsWith("pmb_marks_5_4_"));
+  p.fire("storage", { key, newValue: "1111000000000000" });  // the other tab completed the top row
+  assert.strictEqual(p.marked(), 4);
+  assert.ok(p.body.classList.contains("won"));
+  assert.ok(!p.body.classList.contains("celebrate"), "a win made elsewhere is shown, not celebrated here");
+  p.fire("storage", { key: "pmb_marks_6_4_other", newValue: "0000000000000000" });   // a different card: ignored
+  assert.strictEqual(p.marked(), 4);
+  p.fire("storage", { key, newValue: null });               // cleared in the other tab
+  assert.strictEqual(p.marked(), 0);
+});
+
+test("Back to a card that can't be built keeps the current card and puts the address back", async () => {
+  const twenty = Array.from({ length: 20 }, (_, i) => "Square " + i + " | 3").join("\n");
+  const p = await openPage({ url: "?seed=9&size=4", fetch: () => Promise.resolve({ ok: true, text: () => Promise.resolve(twenty) }) });
+  const href = p.loc.href;
+  await p.popTo("?seed=9&size=5");
+  assert.strictEqual(p.cells().length, 16);
+  assert.strictEqual(p.loc.href, href, "address and card agree again, so Share sends what is on screen");
 });
 
 test("blocked storage warns once that marks can't be saved; missing bingo.js shows a clear error", async () => {
