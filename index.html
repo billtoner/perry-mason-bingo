@@ -5,11 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Perry Mason Bingo</title>
 <meta name="description" content="A play-along, infinitely-reshuffling bingo card for watching Perry Mason episodes.">
+<!-- Every card is the same page with a different ?seed=; point search engines (and the pageview counter) at the one root URL. -->
+<link rel="canonical" href="https://perrymason.gamesmarts.net/">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Libre+Franklin:ital,wght@0,400;0,600;0,700;1,400&display=swap">
 <style>
-/* Layout: a single vintage-courtroom "playbill" card, centered; heavy black-ruled grid (4x4 or 5x5) you tap along to while watching, with an inline BINGO banner above the card on a win. */
+/* Layout: a single vintage-courtroom "playbill" card, centered; heavy black-ruled grid (4x4 or 5x5) you tap along to while watching; a win flashes a BINGO overlay across the card, then leaves an oxblood border. */
 :root {
   --paper:#f4efe2;        /* aged cream */
   --card:#fbf8f0;
@@ -17,6 +19,7 @@
   --muted:#6f685b;
   --rule:#1a1714;
   --accent:#7a1f1f;       /* oxblood */
+  --hover:var(--accent);  /* cell text on hover; overridden in dark, where the accent is under 4.5:1 on a cell */
   --accent-ink:#f7ecd9;
   --brass:#9a7736;
   --tint:#efe6d2;
@@ -31,14 +34,14 @@
 @media (prefers-color-scheme: dark){
   :root{
     --paper:#15130f; --card:#1f1b16; --ink:#efe7d6; --muted:#a79c87;
-    --rule:#c9b48a; --accent:#cf5b4a; --accent-ink:#1a1310;
+    --rule:#c9b48a; --accent:#cf5b4a; --hover:#e07a68; --accent-ink:#1a1310;
     --brass:#d7b26a; --tint:#2a241c; --shadow:rgba(0,0,0,.5); --scrim:rgba(21,19,15,.86); color-scheme: dark;
   }
 }
 *{ box-sizing:border-box; }
 html, body{ min-height:100%; }
 body{
-  background:var(--paper); color:var(--ink); font-family:var(--body); font-size:14px;
+  background:var(--paper); color:var(--ink); font-family:var(--body); font-size:.875rem;   /* 14px at the default; rem so the browser's font-size setting applies */
   margin:0;
   padding-left:max(16px, env(safe-area-inset-left,0px));
   padding-right:max(16px, env(safe-area-inset-right,0px));
@@ -76,12 +79,13 @@ h1{
 .card-head .n{ font-size:.72rem; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }
 
 .grid{
-  display:grid; grid-template-columns:repeat(5,minmax(0,1fr));
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr));
   border-top:2px solid var(--rule); border-left:2px solid var(--rule);
 }
 .cell{
   position:relative; aspect-ratio:1/1; display:flex; align-items:center; justify-content:center;
-  text-align:center; padding:2px; font-size:clamp(8px, calc(13vw / var(--n,5)), 15px); line-height:1.12;
+  /* size-aware text: floor is 10px on 4x4 and 8px on 5x5 (the smallest that still fits a 42-char square) */
+  text-align:center; padding:2px; font-size:clamp(calc(18px - 2px * var(--n,4)), calc(13vw / var(--n,4)), 15px); line-height:1.12;
   font-weight:600; color:var(--ink); background:var(--card);
   border-right:2px solid var(--rule); border-bottom:2px solid var(--rule);
   cursor:pointer; user-select:none; -webkit-user-select:none;
@@ -90,7 +94,7 @@ h1{
   min-width:0; min-height:0; overflow:hidden;   /* let 1fr tracks shrink; clip rather than overflow the card */
 }
 .cell.tint{ background:var(--tint); }
-@media (hover:hover){ .cell:hover{ color:var(--accent); } }
+@media (hover:hover){ .cell:hover{ color:var(--hover); } }
 .cell.marked{ background:var(--accent); color:var(--accent-ink); }
 .cell.marked::after{
   content:"\2715"; position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
@@ -106,9 +110,10 @@ h1{
 
 .won .card{ border-color:var(--accent); box-shadow:6px 6px 0 var(--accent); }
 
-/* Win overlay: drapes over the card on a win. Absolute, so it reserves no space when hidden
-   (no gap) and never shifts the card; pointer-events:none so cells underneath stay tappable
-   — unmarking the winning cell clears the win and the overlay with it. */
+/* Win overlay: flashes over the card at the moment of a win, then fades (body.celebrate is
+   removed by a timer) so the winning card stays readable and playable. The lasting win
+   indicator is the .won border above. Absolute, so it reserves no space and never shifts the
+   card; pointer-events:none so cells underneath stay tappable while it shows. */
 .banner{
   position:absolute; inset:0; z-index:2; margin:0;
   display:flex; flex-direction:column; align-items:center; justify-content:center;
@@ -117,7 +122,7 @@ h1{
   background:var(--scrim); pointer-events:none;
   opacity:0; transition:opacity .18s ease;
 }
-body.won .banner{ opacity:1; }
+body.celebrate .banner{ opacity:1; }
 .banner small{ display:block; font-family:var(--body); font-style:italic; font-size:.85rem; color:var(--muted); letter-spacing:0; margin-top:4px; }
 .visually-hidden{ position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0; }
 
@@ -145,7 +150,7 @@ button:focus-visible{ outline:3px solid var(--brass); outline-offset:2px; }
 .howto{ font-size:.82rem; color:var(--muted); line-height:1.5; text-align:center; max-width:46ch; margin:0 auto; }
 
 footer{
-  max-width:52ch; margin:0 auto; text-align:center; font-size:.7rem; line-height:1.5;
+  max-width:52ch; margin:0 auto; text-align:center; font-size:.75rem; line-height:1.5;
   color:var(--muted); border-top:1px solid var(--rule); padding-top:14px;
 }
 
@@ -175,7 +180,7 @@ footer{
     <p class="tagline">An affectionate tribute to the most gloriously predictable show on television.</p>
   </div>
 
-  <p class="howto">Start an episode, then tap a square whenever it happens on screen. <span id="rowword">Five</span> in a row &mdash; across, down, or corner to corner &mdash; and you&rsquo;ve got a verdict.</p>
+  <p class="howto">Start an episode, then tap a square whenever it happens on screen. <span id="rowword">Four</span> in a row &mdash; across, down, or corner to corner &mdash; and you&rsquo;ve got a verdict.</p>
 
   <p id="winlive" class="visually-hidden" role="status" aria-live="polite"></p>
 
@@ -191,8 +196,8 @@ footer{
 
   <div class="controls">
     <div class="sizes" role="group" aria-label="Grid size">
-      <button id="size5" type="button" aria-pressed="true">5&times;5</button>
-      <button id="size4" type="button" aria-pressed="false">4&times;4</button>
+      <button id="size4" type="button" class="active" aria-pressed="true">4&times;4</button>
+      <button id="size5" type="button" aria-pressed="false">5&times;5</button>
     </div>
     <button class="primary" id="new" type="button">New card</button>
     <button id="clear" type="button">Clear marks</button>
@@ -206,13 +211,16 @@ footer{
 
   <footer>
     A fan-made tribute, not affiliated with, endorsed by, or connected to the owners of Perry Mason.
-    Character names belong to their respective rights holders. Made for fun and free &mdash; no accounts and no analytics;
-    your grid size, marks, and current card are saved only in this browser. Web fonts are loaded from Google.
+    Character names belong to their respective rights holders. Made for fun and free &mdash; no accounts, no cookies, no ads;
+    your marks and current card are saved only in this browser. We keep an anonymous count of page views on our own server.
+    Web fonts are loaded from Google.
   </footer>
 </div>
 
-<!-- Bump ?v= whenever bingo.js changes, so a cached index.html can't run stale logic against new squares.txt -->
-<script src="bingo.js?v=2026-11-15"></script>
+<!-- ?v= keeps a cached bingo.js from running stale logic against a new squares.txt. The deploy job
+     (.github/workflows/ci.yml) rewrites it to the commit SHA on every publish; "dev" is only what
+     a local server sees. Keep the src attribute in exactly this form, or the deploy step will fail. -->
+<script src="bingo.js?v=dev"></script>
 <script>
 (function(){
   "use strict";
@@ -229,6 +237,9 @@ footer{
 
   var cur = { seed:0, size:4, picks:[], marks:[], fp:"" };
   var loaded = false;   // a valid card has been built; controls inert until then
+  var wasWin = false;   // win state at the last check, so the overlay/announcement fire only on the transition
+  var celebrateTimer = null;
+  var CELEBRATE_MS = 2500;
 
   // Marks are keyed by seed + size + a fingerprint of THIS card's squares, so an edit to the
   // list/weights/groups that changes the draw can never restore marks onto different squares.
@@ -240,31 +251,24 @@ footer{
     try { var v = JSON.parse(localStorage.getItem(INDEX_KEY)); return Array.isArray(v) ? v : []; } catch(e){ return []; }
   }
   function writeMarksIndex(idx){ try { localStorage.setItem(INDEX_KEY, JSON.stringify(idx)); } catch(e){} }
+  function applyIndex(res){               // persist a Bingo.touchIndex/adoptIndex result
+    res.evicted.forEach(function(old){ try { localStorage.removeItem(old); } catch(e2){} });
+    writeMarksIndex(res.index);
+  }
   function touchMarksKey(key){            // move key to most-recent and evict beyond the cap
-    try {
-      var idx = marksIndex(), at = idx.indexOf(key);
-      if (at !== -1) idx.splice(at, 1);
-      idx.push(key);
-      while (idx.length > MARKS_CAP){ var old = idx.shift(); if (old !== key) try { localStorage.removeItem(old); } catch(e2){} }
-      writeMarksIndex(idx);
-    } catch(e){}
+    try { applyIndex(Bingo.touchIndex(marksIndex(), key, MARKS_CAP)); } catch(e){}
   }
   function untrackMarksKey(key){
     try { var idx = marksIndex(), at = idx.indexOf(key); if (at !== -1){ idx.splice(at, 1); writeMarksIndex(idx); } } catch(e){}
   }
   function adoptLegacyMarks(){            // track (and cap) any keys saved before the index existed, without wiping live cards
     try {
-      var idx = marksIndex(), known = {}, i, k, found = [];
-      for (i = 0; i < idx.length; i++) known[idx[i]] = true;
+      var idx = marksIndex(), i, k, found = [];
       for (i = 0; i < localStorage.length; i++){
         k = localStorage.key(i);
-        if (k && k.indexOf("pmb_marks_") === 0 && k !== INDEX_KEY && !known[k]) found.push(k);
+        if (k && k.indexOf("pmb_marks_") === 0 && k !== INDEX_KEY && idx.indexOf(k) === -1) found.push(k);
       }
-      if (found.length){
-        idx = found.concat(idx);         // legacy keys treated as oldest
-        while (idx.length > MARKS_CAP){ var old = idx.shift(); try { localStorage.removeItem(old); } catch(e2){} }
-        writeMarksIndex(idx);
-      }
+      if (found.length) applyIndex(Bingo.adoptIndex(idx, found, MARKS_CAP));   // legacy keys treated as oldest
     } catch(e){}
   }
 
@@ -284,39 +288,45 @@ footer{
   function readSeedFromUrl(){ return Bingo.readSeed(location.search, location.hash); }
   function randomSeed(){ return (Math.floor(Math.random() * 4294967295) + 1) >>> 0; } // 1..2^32-1, never 0
   function readSizeFromUrl(){ return Bingo.readSize(location.search); }
-  function savedSize(){
-    try { var n = parseInt(localStorage.getItem("pmb_size"), 10); if (n === 4 || n === 5) return n; } catch(e){}
-    return 0;
-  }
-  function saveSize(n){ try { localStorage.setItem("pmb_size", String(n)); } catch(e){} }
   // Remember the last card played (seed+size) so returning to the bare site resumes it,
-  // marks and all, instead of dealing a fresh random card. A shared ?seed= link still wins.
+  // marks and all, instead of dealing a fresh random card. The size preference lives here too.
   function saveLast(){ try { localStorage.setItem("pmb_last", cur.seed + "_" + cur.size); } catch(e){} }
   function readLast(){ try { return Bingo.parseLast(localStorage.getItem("pmb_last")); } catch(e){ return null; } }
 
-  function build(seed, size, push){
+  // A failed build never disturbs a card that is already on screen: say why in the status line
+  // and keep playing. With no card yet, the grid itself becomes the error panel.
+  function buildFailed(msg){
+    if (loaded){ updateSizeButtons(); flash(msg); }
+    else showError(msg);
+  }
+
+  // own: the visitor chose this card (new card, size switch, resume, Back/Forward), so it becomes
+  // the card a bare revisit resumes. A card merely opened from someone's link is not "own" until
+  // the visitor marks a square on it (see toggle) — a friend's link must not replace your game.
+  function build(seed, size, push, own){
     var N = (size === 4 || size === 5) ? size : cur.size;
     var total = N * N;
     var cap = Bingo.capacity(SQUARES);             // a group yields at most one square per card
     if (cap < total){
-      showError("Need at least " + total + " squares for a " + N + "×" + N + " card (have " + cap + " after grouping). Check squares.txt.");
+      buildFailed("Need at least " + total + " squares for a " + N + "×" + N + " card (have " + cap + " after grouping). Check squares.txt.");
       return;
     }
+    var picks = Bingo.weightedPick(SQUARES, total, Bingo.mulberry32(seed >>> 0));
+    if (picks.length !== total){                   // defensive: never show a half-filled card
+      buildFailed("Couldn't fill a " + N + "×" + N + " card from the current squares. Check squares.txt.");
+      return;
+    }
+    // commit only once the card is known good, so a failure above leaves cur describing the card on screen
     cur.size = N;
     cur.seed = seed >>> 0;
-    var rnd = Bingo.mulberry32(cur.seed);
-    cur.picks = Bingo.weightedPick(SQUARES, total, rnd);
-    if (cur.picks.length !== total){               // defensive: never leave a half-filled card as "loaded"
-      showError("Couldn't fill a " + N + "×" + N + " card from the current squares. Check squares.txt.");
-      return;
-    }
+    cur.picks = picks;
     cur.fp = Bingo.cardFingerprint(cur.picks);      // key marks to THIS card
     var restored = loadMarks(total);                // bring back marks for this exact card, if any
     cur.marks = restored || new Array(total).fill(false);
     if (restored) touchMarksKey(marksKey());        // keep the card you're looking at from being evicted
     render();
     syncUrl(push);
-    saveLast();                                     // remember this card so a bare revisit resumes it
+    if (own) saveLast();                            // remember this card so a bare revisit resumes it
     loaded = true;
   }
 
@@ -346,7 +356,7 @@ footer{
     if (pidEl) pidEl.textContent = "seed " + cur.seed + " · " + cur.size + "×" + cur.size;
     updateHowto();
     updateSizeButtons();
-    checkWin();
+    checkWin(false);   // a card restored already won shows its border, without replaying the overlay
   }
 
   function updateHowto(){
@@ -363,13 +373,30 @@ footer{
     cell.classList.toggle("marked", cur.marks[i]);
     cell.setAttribute("aria-pressed", cur.marks[i] ? "true" : "false");
     saveMarks();
-    checkWin();
+    saveLast();        // playing a card makes it yours, including one opened from a shared link
+    checkWin(true);
   }
 
-  function checkWin(){
+  function endCelebration(){
+    if (celebrateTimer){ clearTimeout(celebrateTimer); celebrateTimer = null; }
+    document.body.classList.remove("celebrate");
+  }
+  // celebrate: true when the player's own tap may have just completed a line. The overlay and the
+  // screen-reader announcement fire once, on the not-won -> won transition; the .won border stays
+  // for as long as a line exists.
+  function checkWin(celebrate){
     var win = Bingo.hasWin(cur.marks, cur.size);
-    document.body.classList.toggle("won", win);          // shows the always-present banner
-    if (winlive) winlive.textContent = win ? "Bingo! Court is adjourned." : "";   // announce once per win
+    document.body.classList.toggle("won", win);
+    if (win && !wasWin && celebrate){
+      endCelebration();
+      document.body.classList.add("celebrate");
+      celebrateTimer = setTimeout(endCelebration, CELEBRATE_MS);
+      if (winlive) winlive.textContent = "Bingo! Court is adjourned.";
+    } else if (!win || !celebrate){
+      endCelebration();
+      if (winlive) winlive.textContent = "";
+    }
+    wasWin = win;
   }
 
   function syncUrl(push){
@@ -398,7 +425,7 @@ footer{
   document.getElementById("new").addEventListener("click", function(){
     if (!loaded) return;
     if (hasMarks() && !window.confirm("Start a new card? You can return to this one with your browser's Back button.")) return;
-    build(randomSeed(), cur.size, true);
+    build(randomSeed(), cur.size, true, true);
   });
   document.getElementById("clear").addEventListener("click", function(){
     if (!loaded) return;
@@ -411,11 +438,17 @@ footer{
     if (!loaded) return;   // nothing worth printing in the error state
     window.print();
   });
-  var copyTimer = null;
+  // Short-lived status line under the controls (aria-live): share results and build problems.
+  var flashTimer = null, flashEl = document.getElementById("copymsg");
+  function flash(text){
+    if (!flashEl) return;
+    flashEl.textContent = text;
+    if (flashTimer) clearTimeout(flashTimer);
+    flashTimer = setTimeout(function(){ flashEl.textContent = ""; flashTimer = null; }, Math.max(2000, text.length * 70));
+  }
   document.getElementById("copylink").addEventListener("click", function(){
     if (!loaded) return;   // the URL has no card to share yet
-    var url = location.href, msg = document.getElementById("copymsg");
-    function flash(text){ if (msg){ msg.textContent = text; if (copyTimer) clearTimeout(copyTimer); copyTimer = setTimeout(function(){ msg.textContent = ""; copyTimer = null; }, 2000); } }
+    var url = location.href;
     function copyToClipboard(){
       if (navigator.clipboard && navigator.clipboard.writeText){
         navigator.clipboard.writeText(url).then(function(){ flash("Link copied"); }, function(){ flash("Copy failed — copy the address bar"); });
@@ -437,15 +470,15 @@ footer{
     }
   });
   // size change keeps the same seed; marks persist per size, so a mis-tap is reversible
-  function setSize(n){ if (loaded && n !== cur.size) build(cur.seed, n, true); }
-  if (btn4) btn4.addEventListener("click", function(){ saveSize(4); setSize(4); });
-  if (btn5) btn5.addEventListener("click", function(){ saveSize(5); setSize(5); });
+  function setSize(n){ if (loaded && n !== cur.size) build(cur.seed, n, true, true); }
+  if (btn4) btn4.addEventListener("click", function(){ setSize(4); });
+  if (btn5) btn5.addEventListener("click", function(){ setSize(5); });
 
   window.addEventListener("popstate", function(){
     if (!loaded) return;
     var s = readSeedFromUrl(), z = readSizeFromUrl() || cur.size;
     var seed = (s === null) ? cur.seed : s;
-    if (seed !== cur.seed || z !== cur.size) build(seed, z);
+    if (seed !== cur.seed || z !== cur.size) build(seed, z, false, true);
   });
 
   function showError(msg, retry){
@@ -467,6 +500,8 @@ footer{
     cardno.textContent = "Card —";
     if (winlive) winlive.textContent = "";
     document.body.classList.remove("won");
+    endCelebration();
+    wasWin = false;
   }
 
   if (typeof window.Bingo === "undefined" || !window.Bingo){
@@ -475,16 +510,15 @@ footer{
     return;
   }
 
-  var urlSeed = readSeedFromUrl();
-  var urlSize = readSizeFromUrl();
   // On a bare visit (no ?seed), resume the last card played — same seed and size, marks and all —
   // so pausing mid-episode and coming back later just works. A shared ?seed= link always wins,
-  // so recipients still get that exact card. First-time visitors fall through to a fresh random card.
-  var last = (urlSeed === null) ? readLast() : null;
-  var startSeed = (urlSeed !== null) ? urlSeed : (last ? last.seed : null);
-  var startSize = urlSize || (last ? last.size : 0) || (urlSeed === null ? savedSize() : 0) || 4;
-  cur.size = startSize;      // reflect the right size on the toggle before the first card paints
+  // so recipients still get that exact card. First-time visitors get a fresh random card.
+  // The precedence itself lives in Bingo.resolveStart, where it is unit-tested.
+  var start = Bingo.resolveStart(readSeedFromUrl(), readSizeFromUrl(), readLast());
+  try { localStorage.removeItem("pmb_size"); } catch(e){}   // retired key: the size now travels with pmb_last
+  cur.size = start.size;     // reflect the right size on the toggle and how-to before the first card paints
   updateSizeButtons();
+  updateHowto();
 
   function load(){
     grid.classList.remove("is-error");
@@ -494,17 +528,17 @@ footer{
     if (ctrl) opts.signal = ctrl.signal;
     fetch("squares.txt", opts)
       .then(function(r){
-        if (timer) clearTimeout(timer);
         if (!r.ok) throw new Error("HTTP " + r.status);
-        return r.text();
+        return r.text();   // the abort timer stays armed: it must cover the body download too
       })
       .then(function(text){
-        SQUARES = Bingo.parseSquares(text);
-        adoptLegacyMarks();   // bound any pre-existing mark keys before we add more
+        if (timer) clearTimeout(timer);
         try {
-          build(startSeed === null ? randomSeed() : startSeed, startSize);
+          SQUARES = Bingo.parseSquares(text);
+          adoptLegacyMarks();   // bound any pre-existing mark keys before we add more
+          build(start.seed === null ? randomSeed() : start.seed, start.size, false, start.own);
         } catch(e){
-          // a bug in build/render, not a load failure — label and log it distinctly
+          // a bug in parse/build/render, not a load failure — label and log it distinctly (retry can't help)
           console.error("Perry Mason Bingo: failed to build the card", e);
           showError("Something went wrong building the card. Reload the page to try again.", false);
         }
@@ -518,8 +552,10 @@ footer{
   load();
 })();
 </script>
-<!-- GoatCounter (self-hosted pageviews) -->
+<!-- GoatCounter (self-hosted, cookie-less pageviews). The path is pinned to "/" so the thousands
+     of ?seed= card URLs count as one page, whenever the beacon happens to fire. -->
 <script data-goatcounter="https://perrymason.stats.gamesmarts.net/count"
+        data-goatcounter-settings='{"path": "/"}'
         async src="//perrymason.stats.gamesmarts.net/count.js"></script>
 </body>
 </html>

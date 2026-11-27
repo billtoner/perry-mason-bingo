@@ -15,29 +15,35 @@ Live at **https://perrymason.gamesmarts.net** (see `CNAME`).
   (weight 1) are occasional — so cards vary and stay winnable. Mutually-exclusive squares
   can share a group (e.g. the four murder-method squares) so at most one lands on a card.
 - **Play on screen.** Tap squares to mark them; the page detects a win (any row, column, or
-  diagonal) and shows a banner. Your marks and grid-size choice are saved in your browser, so
-  reloading mid-episode keeps your progress.
+  diagonal), flashes a "Bingo!" banner over the card for a moment, and then leaves the card
+  outlined so you can keep playing. Your marks are saved in your browser, so reloading
+  mid-episode keeps your progress.
 - **Pick up where you left off.** The last card you played is remembered, so returning to the
   site later — even the next day — resumes that same card with your marks intact (same browser).
-  "New card" starts a fresh one; a shared `?seed=` link always opens that specific card.
+  "New card" starts a fresh one; a shared `?seed=` link always opens that specific card, and
+  only becomes the card you resume once you mark a square on it — so glancing at a friend's
+  link doesn't lose your own game.
 - **Print option.** "Print this card" renders the current card clean, in black-and-white,
   including its seed and size so a paper card can be reproduced.
 - **Shareable cards.** Every card is defined by a seed and size in the URL
-  (`?seed=NNN&size=N`). Use "Copy link to this card" and send it — the recipient gets the
-  identical board.
-- **No backend, no analytics.** Everything runs in the browser; the only thing stored is your
-  grid-size preference and current marks, in this browser only. Web fonts are loaded from
-  Google Fonts.
+  (`?seed=NNN&size=N`). Use "Share / save card" and send it — the recipient gets the
+  identical board (the link carries the card, not your marks).
+- **No backend, no accounts, no cookies.** The game runs entirely in the browser. What it stores
+  stays in this browser's local storage: the last card you played (seed and size) and your marks
+  for up to 24 recent cards. The page loads a self-hosted, cookie-less
+  [GoatCounter](https://www.goatcounter.com/) script that keeps an anonymous count of page
+  views (all cards are counted as one page), and web fonts from Google Fonts.
 
 ## Files
 
 - `index.html` — the page: HTML, CSS, and the UI script.
-- `bingo.js` — the pure game logic (seeded PRNG, weighted draw, squares parser, win check),
-  shared by the page and the tests.
+- `bingo.js` — the pure game logic (seeded PRNG, weighted draw, squares parser, win check,
+  which card to open on load, saved-marks bookkeeping), shared by the page and the tests.
 - `squares.txt` — the square list (see below). Required at runtime; fetched on load.
 - `test/bingo.test.js` — unit tests (`node --test`).
 - `scripts/lint-squares.js` — fails if `squares.txt` can't make a 5×5 card or has bad lines.
-- `.github/workflows/ci.yml` — runs the tests and the lint on push / PR.
+- `.github/workflows/ci.yml` — runs the tests and the lint on push / PR, then deploys `main`.
+- `.githooks/pre-push` — optional local gate that runs the same tests and lint before a push.
 
 ## Editing the squares
 
@@ -66,19 +72,28 @@ node --test                   # unit tests
 node scripts/lint-squares.js  # content lint
 ```
 
+CI runs both on every push, but only after the push. To catch a bad `squares.txt` edit before
+it leaves your machine, enable the bundled pre-push hook once per clone:
+
+```sh
+git config core.hooksPath .githooks
+```
+
 ## Deploy
 
 Static page — serve `index.html`, `bingo.js`, `squares.txt` and `CNAME` from any web host /
 CDN. No build step. Deployment is via GitHub Pages, gated behind the test job in
 `.github/workflows/ci.yml`: on a push to `main` the tests and lint run first, and only on
-green does the deploy job publish those four files. (To activate it, set **Settings → Pages →
-Source** to **GitHub Actions**; until then Pages still builds the legacy way, straight from
-`main`.)
+green does the deploy job publish those four files. This relies on **Settings → Pages →
+Source** being **GitHub Actions** (it is); if Pages is ever reset to "deploy from a branch",
+set it back.
 
-The game logic lives in `bingo.js`, loaded with a `?v=` cache-buster in `index.html`. **Bump
-that `?v=` whenever you change `bingo.js`** so a visitor holding a cached `index.html` can't run
-stale logic (an old parser or draw) against a freshly deployed `squares.txt`. `squares.txt`
-itself is always fetched `cache: no-cache`.
+The game logic lives in `bingo.js`, loaded with a `?v=` cache-buster in `index.html` so a
+visitor can't run a cached, stale `bingo.js` (an old parser or draw) against a freshly deployed
+`squares.txt`. The deploy job stamps `?v=` with the commit SHA on every publish, so there is
+nothing to bump by hand; the `?v=dev` in the repo is only what a local server sees. If you host
+the files some other way, replace `dev` with something that changes on each release.
+`squares.txt` itself is always fetched `cache: no-cache`.
 
 ## A note on copyright
 

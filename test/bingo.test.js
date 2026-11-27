@@ -4,7 +4,12 @@ const assert = require("node:assert");
 const {
   mulberry32, weightedPick, parseSquares, capacity, cardFingerprint,
   readSeed, readSize, encodeMarks, decodeMarks, parseLast, hasWin,
+  resolveStart, touchIndex, adoptIndex, DEFAULT_SIZE,
 } = require("../bingo.js");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
 
 function synth(n) {
   const a = [];
@@ -107,6 +112,11 @@ test("readSeed / readSize parse URLs, with seed 0 present and out-of-range size 
   assert.strictEqual(readSeed("", "#7"), 7);
   assert.strictEqual(readSeed("?size=5", "#nope"), null);
   assert.strictEqual(readSeed("", ""), null);
+  // seeds are 32-bit: an oversized value wraps here, so every caller compares the same number
+  assert.strictEqual(readSeed("?seed=4294967296", ""), 0);
+  assert.strictEqual(readSeed("?seed=4294967301", ""), 5);
+  assert.strictEqual(readSeed("", "#4294967301"), 5);
+  assert.strictEqual(readSeed("?seed=4294967295", ""), 4294967295);
   assert.strictEqual(readSize("?size=4"), 4);
   assert.strictEqual(readSize("?size=5"), 5);
   assert.strictEqual(readSize("?size=3"), 0);              // out of range
@@ -119,6 +129,46 @@ test("encodeMarks / decodeMarks round-trip; decode rejects wrong length or non-s
   assert.deepStrictEqual(decodeMarks("1011", 4), m);
   assert.strictEqual(decodeMarks("101", 4), null);
   assert.strictEqual(decodeMarks(null, 4), null);
+  assert.strictEqual(decodeMarks("xxxx", 4), null);        // right length, not a marks string
+  assert.strictEqual(decodeMarks("10 1", 4), null);
+});
+
+test("resolveStart: URL seed wins, else resume the last card, else a fresh 4x4", () => {
+  const last = { seed: 77, size: 5 };
+  assert.strictEqual(DEFAULT_SIZE, 4);
+  // first visit: nothing known -> random seed (null), default size, and the card is the visitor's own
+  assert.deepStrictEqual(resolveStart(null, 0, null), { seed: null, size: 4, own: true });
+  // bare revisit resumes the last card, seed and size
+  assert.deepStrictEqual(resolveStart(null, 0, last), { seed: 77, size: 5, own: true });
+  // a shared link always wins and ignores the last card entirely (including its size)
+  assert.deepStrictEqual(resolveStart(9, 0, last), { seed: 9, size: 4, own: false });
+  assert.deepStrictEqual(resolveStart(9, 5, last), { seed: 9, size: 5, own: false });
+  assert.deepStrictEqual(resolveStart(0, 4, last), { seed: 0, size: 4, own: false });   // seed 0 is a real seed
+  // ?size= alone overrides the resumed size but keeps the resumed seed
+  assert.deepStrictEqual(resolveStart(null, 4, last), { seed: 77, size: 4, own: true });
+  // junk sizes fall back rather than leaking through
+  assert.deepStrictEqual(resolveStart(null, 3, null), { seed: null, size: 4, own: true });
+  assert.deepStrictEqual(resolveStart(null, 0, { seed: 1, size: 9 }), { seed: 1, size: 4, own: true });
+});
+
+test("touchIndex moves a key to most-recent and evicts the oldest beyond the cap", () => {
+  assert.deepStrictEqual(touchIndex([], "a", 3), { index: ["a"], evicted: [] });
+  assert.deepStrictEqual(touchIndex(["a", "b", "c"], "a", 3), { index: ["b", "c", "a"], evicted: [] });
+  assert.deepStrictEqual(touchIndex(["a", "b", "c"], "d", 3), { index: ["b", "c", "d"], evicted: ["a"] });
+  // an over-full index (cap lowered, or corrupted) is trimmed in one go, never evicting the touched key
+  assert.deepStrictEqual(touchIndex(["a", "b", "c", "d"], "e", 2), { index: ["d", "e"], evicted: ["a", "b", "c"] });
+  const src = ["a", "b"];
+  touchIndex(src, "c", 1);
+  assert.deepStrictEqual(src, ["a", "b"], "input index must not be mutated");
+});
+
+test("adoptIndex treats untracked legacy keys as oldest and caps the result", () => {
+  assert.deepStrictEqual(adoptIndex(["x"], [], 3), { index: ["x"], evicted: [] });
+  assert.deepStrictEqual(adoptIndex(["x"], ["l1", "l2"], 3), { index: ["l1", "l2", "x"], evicted: [] });
+  // legacy keys go first, so they are evicted before any tracked (live) card
+  assert.deepStrictEqual(adoptIndex(["x", "y"], ["l1", "l2"], 3), { index: ["l2", "x", "y"], evicted: ["l1"] });
+  // already-tracked keys are not duplicated
+  assert.deepStrictEqual(adoptIndex(["x"], ["x", "l1"], 3), { index: ["l1", "x"], evicted: [] });
 });
 
 test("parseLast reads a <seed>_<size> token and rejects junk", () => {
@@ -204,5 +254,64 @@ test("hasWin detects every line at N=4 and N=5 and no false positives", () => {
     // near-miss: a full row minus one cell
     const nm = blank(); for (let c = 0; c < N - 1; c++) nm[c] = true;
     assert.ok(!hasWin(nm, N), `near-miss won at N=${N}`);
+    // near-misses on the other three line types
+    const nc = blank(); for (let r = 1; r < N; r++) nc[r * N] = true;
+    assert.ok(!hasWin(nc, N), `column near-miss won at N=${N}`);
+    const nd = blank(); for (let k = 0; k < N - 1; k++) nd[k * N + k] = true;
+    assert.ok(!hasWin(nd, N), `diagonal near-miss won at N=${N}`);
+    const na = blank(); for (let k = 1; k < N; k++) na[k * N + (N - 1 - k)] = true;
+    assert.ok(!hasWin(na, N), `anti-diagonal near-miss won at N=${N}`);
+    // heavily marked board with a hole in every row, column and diagonal: still no line
+    const holes = new Array(total).fill(true);
+    for (let k = 0; k < N; k++) holes[k * N + ((k + 1) % N)] = false;   // one hole per row and per column
+    holes[0] = false; holes[N - 1] = false;                              // and break both diagonals
+    assert.ok(!hasWin(holes, N), `board with a hole in every line won at N=${N}`);
+    assert.ok(hasWin(new Array(total).fill(true), N), `full board missed at N=${N}`);
   }
+});
+
+// --- scripts/lint-squares.js: run it against temp files and check each failure path ---
+const LINT = path.join(__dirname, "..", "scripts", "lint-squares.js");
+function lint(lines) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pmb-lint-"));
+  const file = path.join(dir, "squares.txt");
+  fs.writeFileSync(file, lines.join("\n") + "\n");
+  try {
+    return spawnSync(process.execPath, [LINT, file], { encoding: "utf8" });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+const plain = (n) => Array.from({ length: n }, (_, i) => "Square " + i + " | 3");
+
+test("lint-squares passes a valid list and the real squares.txt", () => {
+  const ok = lint(plain(25));
+  assert.strictEqual(ok.status, 0, ok.stderr);
+  assert.match(ok.stdout, /OK: 25 squares/);
+  const real = spawnSync(process.execPath, [LINT], { encoding: "utf8" });
+  assert.strictEqual(real.status, 0, real.stderr);
+});
+
+test("lint-squares fails on low capacity, a one-member group, an over-long square and parser warnings", () => {
+  const few = lint(plain(24));
+  assert.strictEqual(few.status, 1);
+  assert.match(few.stderr, /capacity 24/);
+
+  // 25 lines, but two share a group, so capacity is 24
+  const grouped = lint(plain(23).concat(["A | 3 | g", "B | 3 | g"]));
+  assert.strictEqual(grouped.status, 1);
+  assert.match(grouped.stderr, /capacity 24/);
+
+  const lonely = lint(plain(25).concat(["Solo | 3 | typo"]));
+  assert.strictEqual(lonely.status, 1);
+  assert.match(lonely.stderr, /group "typo" has only 1 member/);
+
+  const long = lint(plain(25).concat(["x".repeat(43)]));
+  assert.strictEqual(long.status, 1);
+  assert.match(long.stderr, /is 43 chars/);
+  assert.strictEqual(lint(plain(25).concat(["x".repeat(42)])).status, 0);   // boundary: 42 is allowed
+
+  const warned = lint(plain(25).concat(["Bad weight | 9"]));
+  assert.strictEqual(warned.status, 1);
+  assert.match(warned.stderr, /invalid weight "9"/);
 });

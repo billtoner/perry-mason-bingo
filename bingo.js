@@ -87,13 +87,14 @@
 
   // --- Pure URL / marks helpers (shared with the page; kept here so they can be tested) ---
 
-  // seed from a query string (?seed=N, N may be 0) or a #N hash; null when absent
+  // seed from a query string (?seed=N, N may be 0) or a #N hash; null when absent.
+  // Seeds are unsigned 32-bit; an oversized value wraps here so every caller sees the same number.
   function readSeed(search, hash) {
     search = search || ""; hash = hash || "";
     var m = search.match(/[?&]seed=(\d+)/);
-    if (m) return parseInt(m[1], 10);          // 0 is a valid seed, not "absent"
+    if (m) return parseInt(m[1], 10) >>> 0;    // 0 is a valid seed, not "absent"
     var h = hash.replace(/^#/, "");
-    if (/^\d+$/.test(h)) return parseInt(h, 10);
+    if (/^\d+$/.test(h)) return parseInt(h, 10) >>> 0;
     return null;
   }
   // size from a query string: 4 or 5, else 0 (absent / out of range)
@@ -105,7 +106,7 @@
   }
   function encodeMarks(marks) { return marks.map(function (b) { return b ? "1" : "0"; }).join(""); }
   function decodeMarks(str, total) {
-    if (typeof str === "string" && str.length === total) return str.split("").map(function (ch) { return ch === "1"; });
+    if (typeof str === "string" && str.length === total && /^[01]*$/.test(str)) return str.split("").map(function (ch) { return ch === "1"; });
     return null;
   }
   // parse a stored "<seed>_<size>" last-card token into {seed, size}; null if missing/malformed
@@ -114,6 +115,44 @@
     var m = /^(\d+)_(4|5)$/.exec(str);
     if (!m) return null;
     return { seed: parseInt(m[1], 10) >>> 0, size: parseInt(m[2], 10) };
+  }
+
+  // --- Startup and storage decisions (pure, so the page's state transitions can be tested) ---
+
+  var DEFAULT_SIZE = 4;   // board for a first-time visitor, and for a ?seed= link that carries no size
+  function validSize(n) { return n === 4 || n === 5; }
+
+  // Which card to open on page load.
+  //   urlSeed: seed from the URL, or null    urlSize: 4, 5, or 0 when absent
+  //   last:    {seed, size} of the last card played in this browser, or null
+  // Returns {seed, size, own}: seed null means "deal a random card"; own is false when the card
+  // came from a link (someone else's card until the visitor starts playing it).
+  // Precedence: a ?seed= link always wins and ignores the last card entirely; otherwise resume
+  // the last card; otherwise a fresh default-size card. ?size= overrides the size in every case.
+  function resolveStart(urlSeed, urlSize, last) {
+    var fromLink = urlSeed !== null && urlSeed !== undefined;
+    var resume = (!fromLink && last) ? last : null;
+    return {
+      seed: fromLink ? urlSeed : (resume ? resume.seed : null),
+      size: validSize(urlSize) ? urlSize : (resume && validSize(resume.size) ? resume.size : DEFAULT_SIZE),
+      own: !fromLink
+    };
+  }
+
+  // LRU index of saved-marks keys, oldest first. Both helpers return a new index plus the keys
+  // that fell off the front and should be deleted from storage; neither mutates its input.
+  function trimIndex(idx, cap) {
+    var over = Math.max(0, idx.length - cap);
+    return { index: idx.slice(over), evicted: idx.slice(0, over) };
+  }
+  // move key to most-recent
+  function touchIndex(idx, key, cap) {
+    return trimIndex(idx.filter(function (k) { return k !== key; }).concat([key]), cap);
+  }
+  // start tracking keys found in storage that the index doesn't know about, treated as oldest
+  function adoptIndex(idx, found, cap) {
+    var fresh = found.filter(function (k, i) { return idx.indexOf(k) === -1 && found.indexOf(k) === i; });
+    return trimIndex(fresh.concat(idx), cap);
   }
 
   // true when marks (length N*N) contain a full row, column or diagonal
@@ -130,6 +169,7 @@
     mulberry32: mulberry32, eff: eff, weightedPick: weightedPick,
     parseSquares: parseSquares, capacity: capacity, cardFingerprint: cardFingerprint,
     readSeed: readSeed, readSize: readSize, encodeMarks: encodeMarks, decodeMarks: decodeMarks,
-    parseLast: parseLast, hasWin: hasWin
+    parseLast: parseLast, hasWin: hasWin,
+    DEFAULT_SIZE: DEFAULT_SIZE, resolveStart: resolveStart, touchIndex: touchIndex, adoptIndex: adoptIndex
   };
 });

@@ -76,6 +76,12 @@ Paul wearing a tweed suit        ← no "| n" still valid, defaults to 3
   restores both. `size` out of range → default.
 
 ## Calls I'm making (correct me)
+
+> **Superseded since this was written.** The default grid is now **4×4** (2026-11-25), and the
+> 4×4 button is listed first. The separate remembered-size key is gone (2026-11-27): the size
+> travels with the remembered last card, and absent/unreadable → 4×4. The two bullets below
+> that say 5×5 are kept as the original record.
+
 - **Default grid = 5×5** (today's behavior; first-time and print default).
 - **URL param `size`** with value `4` or `5`.
 - **Flipping the size toggle rebuilds the current seed at the new size** (same

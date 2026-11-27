@@ -5,12 +5,14 @@ const fs = require("fs");
 const path = require("path");
 const { parseSquares, capacity } = require("../bingo.js");
 
-const file = path.join(__dirname, "..", "squares.txt");
+// Usage: lint-squares.js [file]   (defaults to the repo's squares.txt; the tests pass temp files)
+const file = process.argv[2] || path.join(__dirname, "..", "squares.txt");
 const text = fs.readFileSync(file, "utf8");
 const warnings = [];
 const squares = parseSquares(text, (m) => warnings.push(m));
 
-// A square longer than this clips inside a 5x5 cell at phone widths (sweep finding 1).
+// A square longer than this clips inside a 5x5 cell at phone widths: cells are overflow:hidden,
+// so the extra text is silently cut off rather than wrapping.
 const MAX_LEN = 42;
 
 let ok = true;
