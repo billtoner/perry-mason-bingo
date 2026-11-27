@@ -130,6 +130,7 @@ async function openPage(opts = {}) {
     Math: Object.assign(Object.create(Math), { random: Bingo.mulberry32(opts.rng === undefined ? 20261127 : opts.rng) }),
     fetch: (...args) => {
       page.fetches++;
+      page.fetchArgs = args;
       return opts.fetch ? opts.fetch(...args) : Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve(SQUARES_TXT) });
     },
     setTimeout: (fn, ms) => { const id = nextTimer++; timers.set(id, { fn, ms }); return id; },
@@ -167,6 +168,53 @@ test("first visit deals a 4x4 card, enables the controls and remembers the card"
   assert.strictEqual(p.els.cardno.textContent, "Card #" + seed);
   assert.strictEqual(p.store.pmb_squares, SQUARES_TXT, "the good list is cached for offline reloads");
   assert.deepStrictEqual(p.logged, []);
+  // README promises squares.txt is always revalidated; without this a deploy can serve a stale list
+  assert.strictEqual(p.fetchArgs[0], "squares.txt");
+  assert.strictEqual(p.fetchArgs[1].cache, "no-cache");
+  // squares are operable from the keyboard and announced as buttons
+  for (const c of p.cells()) {
+    assert.strictEqual(c.getAttribute("role"), "button");
+    assert.strictEqual(c.getAttribute("tabindex"), "0");
+  }
+});
+
+test("a ?seed=0 link opens card 0, not a random card", async () => {
+  const p = await openPage({ url: "?seed=0&size=4" });
+  assert.strictEqual(p.els.cardno.textContent, "Card #0");
+  assert.strictEqual(Bingo.readSeed(p.loc.search, ""), 0);
+});
+
+test("a size switch adds a history entry, so Back undoes it", async () => {
+  const p = await openPage();
+  const before = p.pushes || 0;
+  p.click(p.els.size5);
+  assert.strictEqual(p.cells().length, 25);
+  assert.strictEqual(p.pushes, before + 1);
+});
+
+test("clearing a card's marks drops it from the saved-marks index", async () => {
+  const p = await openPage();
+  p.click(p.cells()[4]);
+  assert.strictEqual(JSON.parse(p.store.pmb_marks_index).length, 1);
+  p.click(p.els.clear);
+  assert.deepStrictEqual(JSON.parse(p.store.pmb_marks_index), [], "a cleared card must not use up the 24-card cap");
+});
+
+test("static markup the script cannot vouch for: stats path, non-blocking fonts, no-JS and print", () => {
+  // every ?seed= URL is counted as one page (README: "all cards are counted as one page")
+  assert.match(HTML, /data-goatcounter-settings='\{"path": "\/"\}'/);
+  // web fonts must not block first paint: loaded as a print sheet and switched on, with a no-JS twin
+  assert.match(HTML, /<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com\/[^"]+" media="print" onload="this\.media='all'">/);
+  assert.match(HTML, /<noscript><link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com\/[^"]+"><\/noscript>/);
+  // with scripts off: the "Dealing…" line is hidden and the controls do not look live
+  assert.match(HTML, /<noscript><style>\.js-only\{\s*display:none/);
+  assert.match(HTML, /<p class="loaderr js-only">Dealing the card/);
+  for (const id of ["size4", "size5", "new", "clear", "print", "copylink"]) {
+    assert.match(HTML, new RegExp('<button[^>]*\\bid="' + id + '"[^>]*\\bdisabled\\b[^>]*>'), id + " starts disabled in the markup");
+  }
+  // print shows the title once: the card header carries it, so the masthead is hidden
+  const printCss = HTML.slice(HTML.indexOf("@media print{"));
+  assert.match(printCss.slice(0, 600), /\.masthead[^{]*\{\s*display:none/);
 });
 
 test("a win flashes the overlay once, keeps the border, and is not replayed on reload", async () => {

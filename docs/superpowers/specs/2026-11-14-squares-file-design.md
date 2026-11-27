@@ -36,6 +36,11 @@ list to grow from 29 toward 100–200 entries over time with zero syntax burden.
 
 Chosen: **A**.
 
+> **Superseded since this was written (note added 2026-11-27).** The list has grown and its squares now carry
+> weights and groups, the draw is weighted (not a Fisher–Yates shuffle), the size guard is per
+> board size, and the footer no longer says "offline". See
+> `2026-11-14-weighted-squares-and-grid-size-design.md` and `bingo.js` for current behaviour.
+
 ## The how
 - **New file:** `squares.txt` at repo root, alongside `index.html`. One square
   per line. The current 29 squares migrate into it verbatim.

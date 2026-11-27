@@ -69,8 +69,9 @@ Squares live in `squares.txt`, one per line:
   puts at most one square on a card. The more squares, the more cards vary.
 - A group needs two or more members; a one-member group is treated as a typo.
 - Keep each square to 42 characters or fewer, and each single word to 13 or fewer (hyphenate
-  longer ones), so the text fits a square cell on a phone. (A cell grows rather than cutting
-  text off, so these limits keep the grid tidy; they are not what prevents clipping.)
+  longer ones). These limits keep the grid tidy; they do not guarantee a word stays on one line.
+  Words of 11 to 13 characters were measured breaking across two lines on phones (usually at a
+  hyphen; a cell grows rather than cutting text off). Shorter words read best.
 
 The lint (`node scripts/lint-squares.js`) enforces all of the above and blocks the deploy.
 

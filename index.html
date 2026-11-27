@@ -187,7 +187,7 @@ footer{
 @media print{
   :root{ --paper:#fff; --card:#fff; --tint:#f1f1f1; --ink:#000; --muted:#444; --rule:#000; --accent:#000; }
   body{ padding:0; display:block; color:#000; background:#fff; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
-  .controls,.howto,footer,.tagline,.banner,.share{ display:none !important; }
+  .controls,.howto,footer,.masthead,.banner,.share{ display:none !important; }   /* the card header already carries the title */
   .printonly{ display:inline; }
   #cardno{ display:none; }   /* seed + size is shown by #printid; don't print both */
   .wrap{ max-width:none; }
@@ -197,6 +197,8 @@ footer{
   .cell.marked::after{ display:none; }
 }
 </style>
+<!-- With scripts off, hide what only the script can replace (the "Dealing the card" line). -->
+<noscript><style>.js-only{ display:none; }</style></noscript>
 </head>
 <body>
 
@@ -218,22 +220,25 @@ footer{
       <span class="n" id="cardno">Card &mdash;</span>
       <span class="n printonly" id="printid"></span>
     </div>
-    <!-- Starts as a status panel so a slow first load reads as "loading", not as a broken empty card; the script replaces it. -->
-    <div class="grid is-error" id="grid" role="group" aria-label="Bingo card"><p class="loaderr">Dealing the card&hellip;</p><noscript><p class="loaderr">This game needs JavaScript turned on.</p></noscript></div>
+    <!-- Starts as a status panel so a slow first load reads as "loading", not as a broken empty card; the script replaces it.
+         With scripts off, the loading line is hidden and only the "needs JavaScript" line shows. -->
+    <div class="grid is-error" id="grid" role="group" aria-label="Bingo card"><p class="loaderr js-only">Dealing the card&hellip;</p><noscript><p class="loaderr">This game needs JavaScript turned on.</p></noscript></div>
   </div>
 
+  <!-- The buttons start disabled in the markup (the script enables them once a card is dealt), so with
+       scripts off they do not look live. -->
   <div class="controls">
     <div class="sizes" role="group" aria-label="Grid size">
-      <button id="size4" type="button" class="active" aria-pressed="true">4&times;4</button>
-      <button id="size5" type="button" aria-pressed="false">5&times;5</button>
+      <button id="size4" type="button" class="active" aria-pressed="true" disabled>4&times;4</button>
+      <button id="size5" type="button" aria-pressed="false" disabled>5&times;5</button>
     </div>
-    <button class="primary" id="new" type="button">New card</button>
-    <button id="clear" type="button">Clear marks</button>
-    <button id="print" type="button">Print this card</button>
+    <button class="primary" id="new" type="button" disabled>New card</button>
+    <button id="clear" type="button" disabled>Clear marks</button>
+    <button id="print" type="button" disabled>Print this card</button>
   </div>
 
   <p class="share">
-    <button id="copylink" type="button">Share / save card</button>
+    <button id="copylink" type="button" disabled>Share / save card</button>
     <span id="copymsg" aria-live="polite"></span>
   </p>
 

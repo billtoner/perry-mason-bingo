@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 "use strict";
 // Fail the build if squares.txt can't make a 5x5 card, has malformed lines, a one-member group,
-// or a square (or single word) too long to fit a cell on a phone.
+// or a square (or single word) over the length limits that keep cells tidy on a phone.
 const fs = require("fs");
 const path = require("path");
 const { parseSquares, capacity } = require("../bingo.js");
@@ -15,8 +15,10 @@ const squares = parseSquares(text, (m) => warnings.push(m));
 // A square longer than this needs more lines than a square 5x5 cell holds at phone widths. The
 // page never cuts text off — the cell's row grows instead — so this limit keeps the grid tidy.
 const MAX_LEN = 42;
-// A single word longer than this doesn't fit across a phone-width cell and has to be split
-// mid-word. 13 is the longest in the list today ("strangulation"); hyphens are break points.
+// Caps how badly a single word can break; it does not guarantee a word stays whole. Measured in
+// headless Chrome on 2026-11-27: words of 11-13 characters still split mid-word on phones (a 5x5
+// cell at 320px has room for about 9), usually at a hyphen and with nothing cut off. 13 is the
+// longest word in the list today ("strangulation"); hyphens are break points.
 const MAX_WORD = 13;
 
 let ok = true;
