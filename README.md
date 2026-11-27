@@ -29,8 +29,8 @@ Live at **https://perrymason.gamesmarts.net** (see `CNAME`).
   (`?seed=NNN&size=N`). Use "Share / save card" and send it — the recipient gets the
   identical board (the link carries the card, not your marks).
 - **No backend, no accounts, no cookies.** The game runs entirely in the browser. What it stores
-  stays in this browser's local storage: the last card you played (seed and size) and your marks
-  for up to 24 recent cards. The page loads a self-hosted, cookie-less
+  stays in this browser's local storage: the last card you played (seed and size), your marks
+  for up to 24 recent cards, and a copy of the squares list so a reload still works offline. The page loads a self-hosted, cookie-less
   [GoatCounter](https://www.goatcounter.com/) script that keeps an anonymous count of page
   views (all cards are counted as one page), and web fonts from Google Fonts.
 
@@ -40,8 +40,11 @@ Live at **https://perrymason.gamesmarts.net** (see `CNAME`).
 - `bingo.js` — the pure game logic (seeded PRNG, weighted draw, squares parser, win check,
   which card to open on load, saved-marks bookkeeping), shared by the page and the tests.
 - `squares.txt` — the square list (see below). Required at runtime; fetched on load.
-- `test/bingo.test.js` — unit tests (`node --test`).
-- `scripts/lint-squares.js` — fails if `squares.txt` can't make a 5×5 card or has bad lines.
+- `test/bingo.test.js` — unit tests for `bingo.js` and the lint (`node --test`).
+- `test/page.test.js` — smoke tests that run the page's inline script against a small DOM stub
+  (card deals, win overlay, shared links, offline fallback, error states).
+- `scripts/lint-squares.js` — fails if `squares.txt` can't make a 5×5 card, has bad lines or a
+  one-member group, or has a square or word too long for a cell.
 - `.github/workflows/ci.yml` — runs the tests and the lint on push / PR, then deploys `main`.
 - `.githooks/pre-push` — optional local gate that runs the same tests and lint before a push.
 
@@ -58,7 +61,13 @@ Squares live in `squares.txt`, one per line:
 - `group` (optional third field) marks mutually-exclusive squares; at most one square per
   group lands on a card.
 - Blank lines and lines starting with `#` are ignored.
-- Keep at least 25 real squares (a 5×5 card needs 25). The more squares, the more cards vary.
+- Keep at least 25 real squares (a 5×5 card needs 25), counting each group once since a group
+  puts at most one square on a card. The more squares, the more cards vary.
+- A group needs two or more members; a one-member group is treated as a typo.
+- Keep each square to 42 characters or fewer, and each single word to 13 or fewer (hyphenate
+  longer ones), so the text fits a cell on a phone.
+
+The lint (`node scripts/lint-squares.js`) enforces all of the above and blocks the deploy.
 
 Adding a square is a one-line edit — no code changes. Note that editing the list or any weight
 changes which card a given `?seed=` produces, so previously shared links won't reproduce their
@@ -72,7 +81,8 @@ node --test                   # unit tests
 node scripts/lint-squares.js  # content lint
 ```
 
-CI runs both on every push, but only after the push. To catch a bad `squares.txt` edit before
+CI runs both on pushes to `main` and on pull requests — after the push, and not at all for a
+branch without a PR. To catch a bad `squares.txt` edit before
 it leaves your machine, enable the bundled pre-push hook once per clone:
 
 ```sh

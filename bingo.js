@@ -89,9 +89,10 @@
 
   // seed from a query string (?seed=N, N may be 0) or a #N hash; null when absent.
   // Seeds are unsigned 32-bit; an oversized value wraps here so every caller sees the same number.
+  // Both forms are strict: "?seed=12abc" is not a seed (it used to read as 12).
   function readSeed(search, hash) {
     search = search || ""; hash = hash || "";
-    var m = search.match(/[?&]seed=(\d+)/);
+    var m = search.match(/[?&]seed=(\d+)(?:&|$)/);
     if (m) return parseInt(m[1], 10) >>> 0;    // 0 is a valid seed, not "absent"
     var h = hash.replace(/^#/, "");
     if (/^\d+$/.test(h)) return parseInt(h, 10) >>> 0;
@@ -100,8 +101,8 @@
   // size from a query string: 4 or 5, else 0 (absent / out of range)
   function readSize(search) {
     search = search || "";
-    var m = search.match(/[?&]size=(\d+)/);
-    if (m) { var n = parseInt(m[1], 10); if (n === 4 || n === 5) return n; }
+    var m = search.match(/[?&]size=(\d+)(?:&|$)/);
+    if (m) { var n = parseInt(m[1], 10); if (validSize(n)) return n; }
     return 0;
   }
   function encodeMarks(marks) { return marks.map(function (b) { return b ? "1" : "0"; }).join(""); }
@@ -112,13 +113,20 @@
   // parse a stored "<seed>_<size>" last-card token into {seed, size}; null if missing/malformed
   function parseLast(str) {
     if (typeof str !== "string") return null;
-    var m = /^(\d+)_(4|5)$/.exec(str);
-    if (!m) return null;
+    var m = /^(\d+)_(\d+)$/.exec(str);
+    if (!m || !validSize(parseInt(m[2], 10))) return null;
     return { seed: parseInt(m[1], 10) >>> 0, size: parseInt(m[2], 10) };
+  }
+
+  // Cheap sanity check on a fetched squares.txt body. A captive portal or a misconfigured host
+  // can answer 200 with an HTML page; parsed as squares that would deal a card of markup.
+  function looksLikeSquares(text) {
+    return typeof text === "string" && /\S/.test(text) && !/^[\s﻿]*</.test(text);
   }
 
   // --- Startup and storage decisions (pure, so the page's state transitions can be tested) ---
 
+  // The one definition of "a legal board size" and of the default; the page and the readers above use these.
   var DEFAULT_SIZE = 4;   // board for a first-time visitor, and for a ?seed= link that carries no size
   function validSize(n) { return n === 4 || n === 5; }
 
@@ -169,7 +177,7 @@
     mulberry32: mulberry32, eff: eff, weightedPick: weightedPick,
     parseSquares: parseSquares, capacity: capacity, cardFingerprint: cardFingerprint,
     readSeed: readSeed, readSize: readSize, encodeMarks: encodeMarks, decodeMarks: decodeMarks,
-    parseLast: parseLast, hasWin: hasWin,
-    DEFAULT_SIZE: DEFAULT_SIZE, resolveStart: resolveStart, touchIndex: touchIndex, adoptIndex: adoptIndex
+    parseLast: parseLast, hasWin: hasWin, looksLikeSquares: looksLikeSquares,
+    DEFAULT_SIZE: DEFAULT_SIZE, validSize: validSize, resolveStart: resolveStart, touchIndex: touchIndex, adoptIndex: adoptIndex
   };
 });

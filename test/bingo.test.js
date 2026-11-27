@@ -4,7 +4,7 @@ const assert = require("node:assert");
 const {
   mulberry32, weightedPick, parseSquares, capacity, cardFingerprint,
   readSeed, readSize, encodeMarks, decodeMarks, parseLast, hasWin,
-  resolveStart, touchIndex, adoptIndex, DEFAULT_SIZE,
+  resolveStart, touchIndex, adoptIndex, DEFAULT_SIZE, validSize, looksLikeSquares,
 } = require("../bingo.js");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -35,6 +35,18 @@ test("golden card: a fixed synthetic list + seed + size yields a fixed board", (
     "S1", "S3", "S29", "S19", "S14", "S12", "S13", "S8",
     "S18", "S24", "S6", "S4", "S25", "S17", "S9", "S21",
   ]);
+});
+
+test("golden card with a group: pins which squares follow a grouped pick", () => {
+  // Same idea as above, but every sixth square shares group "g". Real cards almost always contain
+  // a grouped square, so a change to the group branch would silently re-deal existing shared links.
+  const items = synth(30).map((s, i) => (i % 6 === 0 ? { ...s, group: "g" } : s));
+  const card = weightedPick(items, 16, mulberry32(7));
+  assert.deepStrictEqual(texts(card), [
+    "S1", "S3", "S29", "S19", "S14", "S12", "S9", "S7",
+    "S17", "S23", "S4", "S8", "S27", "S20", "S11", "S13",
+  ]);
+  assert.strictEqual(card.filter((p) => p.group === "g").length, 1);   // S12, and only S12
 });
 
 test("weightedPick biases toward heavier squares (fails if weights are ignored)", () => {
@@ -104,6 +116,21 @@ test("cardFingerprint is stable, order-sensitive and text-sensitive", () => {
   assert.strictEqual(cardFingerprint(a), cardFingerprint([{ text: "A" }, { text: "B" }]));
   assert.notStrictEqual(cardFingerprint(a), cardFingerprint([{ text: "B" }, { text: "A" }]));
   assert.notStrictEqual(cardFingerprint(a), cardFingerprint([{ text: "A" }, { text: "C" }]));
+  // Known-answer: the fingerprint is part of the saved-marks storage key. If this changes
+  // (hash, separator, or encoding), every player's saved marks become unreachable.
+  assert.strictEqual(cardFingerprint(a), "1c9u");
+});
+
+test("validSize is the single size rule; looksLikeSquares rejects markup and empty bodies", () => {
+  assert.ok(validSize(4) && validSize(5));
+  assert.ok(!validSize(3) && !validSize(6) && !validSize("4") && !validSize(0));
+  assert.ok(looksLikeSquares("# header\nA | 3\n"));
+  assert.ok(looksLikeSquares("﻿Judge bangs the gavel | 2"));
+  assert.ok(!looksLikeSquares("<!doctype html><html><body>Sign in to Wi-Fi</body></html>"));
+  assert.ok(!looksLikeSquares("\n  <html>"));
+  assert.ok(!looksLikeSquares(""));
+  assert.ok(!looksLikeSquares("  \n"));
+  assert.ok(!looksLikeSquares(null));
 });
 
 test("readSeed / readSize parse URLs, with seed 0 present and out-of-range size absent", () => {
@@ -121,6 +148,13 @@ test("readSeed / readSize parse URLs, with seed 0 present and out-of-range size 
   assert.strictEqual(readSize("?size=5"), 5);
   assert.strictEqual(readSize("?size=3"), 0);              // out of range
   assert.strictEqual(readSize("?seed=1"), 0);              // absent
+  // strict in both forms: trailing junk is not a number
+  assert.strictEqual(readSeed("?seed=12abc", ""), null);
+  assert.strictEqual(readSeed("?seed=12abc", "#7"), 7);    // falls through to a valid hash
+  assert.strictEqual(readSeed("?size=4&seed=9", ""), 9);
+  assert.strictEqual(readSize("?size=4x"), 0);
+  assert.strictEqual(readSize("?size=45"), 0);
+  assert.strictEqual(readSize("?seed=1&size=5"), 5);
 });
 
 test("encodeMarks / decodeMarks round-trip; decode rejects wrong length or non-string", () => {
@@ -206,6 +240,18 @@ test("parseSquares handles weights, groups, blanks, bad input and duplicates", (
   assert.strictEqual(warn.length, 3); // bad weight, float, duplicate
   assert.ok(warn.some((w) => /invalid weight "9"/.test(w)));
   assert.ok(warn.some((w) => /duplicate square "Good"/.test(w)));
+});
+
+test("parseSquares tolerates a UTF-8 BOM and CRLF line endings (a save from a Windows editor)", () => {
+  const warn = [];
+  const out = parseSquares("﻿# header comment\r\nFirst | 4\r\n\r\nSecond | 2 | G\r\n", (m) => warn.push(m));
+  assert.deepStrictEqual(out, [
+    { text: "First", weight: 4, group: "" },
+    { text: "Second", weight: 2, group: "g" },
+  ]);
+  assert.deepStrictEqual(warn, []);
+  // a BOM directly in front of a square must not become part of its text
+  assert.deepStrictEqual(parseSquares("﻿Only | 3", () => {}), [{ text: "Only", weight: 3, group: "" }]);
 });
 
 test("parseSquares: null-proto names, case-insensitive dups, empty text and extra fields", () => {
@@ -306,10 +352,17 @@ test("lint-squares fails on low capacity, a one-member group, an over-long squar
   assert.strictEqual(lonely.status, 1);
   assert.match(lonely.stderr, /group "typo" has only 1 member/);
 
-  const long = lint(plain(25).concat(["x".repeat(43)]));
+  const words = (len) => "ab ".repeat(len).slice(0, len - 1) + "c";   // short words, exactly len chars
+  const long = lint(plain(25).concat([words(43)]));
   assert.strictEqual(long.status, 1);
   assert.match(long.stderr, /is 43 chars/);
-  assert.strictEqual(lint(plain(25).concat(["x".repeat(42)])).status, 0);   // boundary: 42 is allowed
+  assert.strictEqual(lint(plain(25).concat([words(42)])).status, 0);   // boundary: 42 is allowed
+
+  // one unbreakable word wider than a phone cell gets split mid-word; total length can't see that
+  const wordy = lint(plain(25).concat(["Supercalifragilistic plea"]));
+  assert.strictEqual(wordy.status, 1);
+  assert.match(wordy.stderr, /word "Supercalifragilistic" is 20 chars/);
+  assert.strictEqual(lint(plain(25).concat(["strangulation is-hyphenated-words-fine"])).status, 0);   // 13 is allowed; hyphens break
 
   const warned = lint(plain(25).concat(["Bad weight | 9"]));
   assert.strictEqual(warned.status, 1);

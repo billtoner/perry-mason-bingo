@@ -11,3 +11,7 @@
 
 # misc
 *.log
+
+# /sweep reports: local working notes, not part of the project
+sweep-findings-*.md
+sweep-remaining-*.md

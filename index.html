@@ -84,13 +84,16 @@ h1{
 }
 .cell{
   position:relative; aspect-ratio:1/1; display:flex; align-items:center; justify-content:center;
-  /* size-aware text: floor is 10px on 4x4 and 8px on 5x5 (the smallest that still fits a 42-char square) */
-  text-align:center; padding:2px; font-size:clamp(calc(18px - 2px * var(--n,4)), calc(13vw / var(--n,4)), 15px); line-height:1.12;
+  /* size-aware text: scales with the viewport between a floor (10px on 4x4, 8px on 5x5 at the
+     default font size) and a 15px ceiling. Both bounds are in rem so the reader's font-size setting moves them. */
+  text-align:center; padding:2px; font-size:clamp(calc(1.125rem - .125rem * var(--n,4)), calc(13vw / var(--n,4)), .9375rem); line-height:1.12;
   font-weight:600; color:var(--ink); background:var(--card);
   border-right:2px solid var(--rule); border-bottom:2px solid var(--rule);
   cursor:pointer; user-select:none; -webkit-user-select:none;
   transition:background .12s ease, color .12s ease;
-  hyphens:manual; overflow-wrap:break-word;
+  /* A word wider than the cell must break, never clip: "anywhere" (unlike break-word) also lets
+     the flex-item span shrink below its longest word; hyphens:auto makes the break a tidy one. */
+  -webkit-hyphens:auto; hyphens:auto; overflow-wrap:anywhere;
   min-width:0; min-height:0; overflow:hidden;   /* let 1fr tracks shrink; clip rather than overflow the card */
 }
 .cell.tint{ background:var(--tint); }
@@ -103,7 +106,7 @@ h1{
 }
 .cell:focus-visible{ outline:3px solid var(--brass); outline-offset:-3px; }
 .cell.marked:focus-visible{ outline-color:var(--accent-ink); }  /* brass fails 3:1 on oxblood; accent-ink passes */
-.cell span{ position:relative; z-index:1; }
+.cell span{ position:relative; z-index:1; min-width:0; max-width:100%; }
 
 .grid.is-error{ display:block; border:0; }
 .loaderr{ padding:28px 16px; margin:0; text-align:center; color:var(--muted); font-size:.9rem; line-height:1.5; }
@@ -138,6 +141,8 @@ button.primary{ background:var(--accent); color:var(--accent-ink); border-color:
   button.primary:hover{ filter:brightness(1.08); background:var(--accent); color:var(--accent-ink); }
 }
 button:active{ transform:translateY(1px); }
+button:disabled, button:disabled:hover{ opacity:.45; cursor:not-allowed; transform:none; filter:none; background:var(--card); color:var(--ink); }
+button.primary:disabled, button.primary:disabled:hover{ background:var(--accent); color:var(--accent-ink); }
 button:focus-visible{ outline:3px solid var(--brass); outline-offset:2px; }
 
 .sizes{ display:inline-flex; gap:10px; }
@@ -235,8 +240,14 @@ footer{
   var btn4 = document.getElementById("size4");
   var btn5 = document.getElementById("size5");
 
-  var cur = { seed:0, size:4, picks:[], marks:[], fp:"" };
-  var loaded = false;   // a valid card has been built; controls inert until then
+  var cur = { seed:0, size:(window.Bingo && Bingo.DEFAULT_SIZE) || 4, picks:[], marks:[], fp:"" };
+  var loaded = false;   // a valid card has been built; controls are disabled until then
+  var controls = ["size4", "size5", "new", "clear", "print", "copylink"].map(function(id){ return document.getElementById(id); });
+  function setLoaded(v){
+    loaded = v;
+    controls.forEach(function(b){ if (b) b.disabled = !v; });   // no card, nothing for them to act on
+  }
+  setLoaded(false);
   var wasWin = false;   // win state at the last check, so the overlay/announcement fire only on the transition
   var celebrateTimer = null;
   var CELEBRATE_MS = 2500;
@@ -272,12 +283,16 @@ footer{
     } catch(e){}
   }
 
+  var storageWarned = false;
   function saveMarks(){
     try {
       var key = marksKey();
       if (cur.marks.some(Boolean)){ localStorage.setItem(key, Bingo.encodeMarks(cur.marks)); touchMarksKey(key); }
       else { localStorage.removeItem(key); untrackMarksKey(key); }
-    } catch(e){}
+    } catch(e){
+      // storage blocked or full (some private modes): the footer promises saved marks, so say so once
+      if (!storageWarned){ storageWarned = true; flash("Marks can’t be saved in this browser — they’ll be lost on reload."); }
+    }
   }
   function loadMarks(total){
     try { return Bingo.decodeMarks(localStorage.getItem(marksKey()), total); } catch(e){}
@@ -304,7 +319,7 @@ footer{
   // the card a bare revisit resumes. A card merely opened from someone's link is not "own" until
   // the visitor marks a square on it (see toggle) — a friend's link must not replace your game.
   function build(seed, size, push, own){
-    var N = (size === 4 || size === 5) ? size : cur.size;
+    var N = Bingo.validSize(size) ? size : cur.size;
     var total = N * N;
     var cap = Bingo.capacity(SQUARES);             // a group yields at most one square per card
     if (cap < total){
@@ -327,7 +342,7 @@ footer{
     render();
     syncUrl(push);
     if (own) saveLast();                            // remember this card so a bare revisit resumes it
-    loaded = true;
+    setLoaded(true);
   }
 
   function render(){
@@ -404,6 +419,7 @@ footer{
       var u = new URL(location.href);
       u.searchParams.set("seed", cur.seed);
       u.searchParams.set("size", cur.size);
+      u.hash = "";   // an old #seed link is now fully described by the query; don't let the stale hash ride along in shares
       if (push) history.pushState(null, "", u.toString());
       else history.replaceState(null, "", u.toString());
     } catch(e){
@@ -502,6 +518,7 @@ footer{
     document.body.classList.remove("won");
     endCelebration();
     wasWin = false;
+    setLoaded(false);
   }
 
   if (typeof window.Bingo === "undefined" || !window.Bingo){
@@ -520,32 +537,56 @@ footer{
   updateSizeButtons();
   updateHowto();
 
+  // The last good squares.txt is kept in this browser so a reload on a dead connection (mid-episode,
+  // flaky Wi-Fi) still deals the card: seed, size and marks are already local, only the list isn't.
+  var SQUARES_KEY = "pmb_squares";
+  function cachedSquares(){
+    try { var t = localStorage.getItem(SQUARES_KEY); return Bingo.looksLikeSquares(t) ? t : null; } catch(e){ return null; }
+  }
+  function cacheSquares(text){ try { localStorage.setItem(SQUARES_KEY, text); } catch(e){} }
+
+  var loading = false;   // one request at a time: extra "Try again" taps must not start parallel fetches
   function load(){
-    grid.classList.remove("is-error");
+    if (loading) return;
+    loading = true;
+    if (grid.classList.contains("is-error")) showError("Loading…");   // a retry: replace the stale error and its button
     var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
     var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 10000) : null;
     var opts = { cache: "no-cache" };
     if (ctrl) opts.signal = ctrl.signal;
+    function settled(){ if (timer) clearTimeout(timer); loading = false; }
     fetch("squares.txt", opts)
       .then(function(r){
         if (!r.ok) throw new Error("HTTP " + r.status);
         return r.text();   // the abort timer stays armed: it must cover the body download too
       })
       .then(function(text){
-        if (timer) clearTimeout(timer);
+        // a 200 that isn't the list (captive portal, host fallback page) is a load failure, not squares
+        if (!Bingo.looksLikeSquares(text)) throw new Error("response is not a squares list");
+        return { text: text, offline: false };
+      })
+      .catch(function(err){
+        console.error("Perry Mason Bingo: couldn’t load squares.txt", err);
+        var saved = cachedSquares();
+        if (saved === null) throw err;
+        return { text: saved, offline: true };
+      })
+      .then(function(res){
+        settled();
         try {
-          SQUARES = Bingo.parseSquares(text);
+          SQUARES = Bingo.parseSquares(res.text);
           adoptLegacyMarks();   // bound any pre-existing mark keys before we add more
           build(start.seed === null ? randomSeed() : start.seed, start.size, false, start.own);
         } catch(e){
           // a bug in parse/build/render, not a load failure — label and log it distinctly (retry can't help)
           console.error("Perry Mason Bingo: failed to build the card", e);
           showError("Something went wrong building the card. Reload the page to try again.", false);
+          return;
         }
-      })
-      .catch(function(err){
-        if (timer) clearTimeout(timer);
-        console.error("Perry Mason Bingo: couldn’t load squares.txt", err);
+        if (res.offline) flash("Offline — using the squares list saved in this browser.");
+        else if (loaded) cacheSquares(res.text);   // only a list that actually dealt a card is worth keeping
+      }, function(){
+        settled();
         showError("Couldn’t load the squares list.", true);
       });
   }
@@ -556,6 +597,6 @@ footer{
      of ?seed= card URLs count as one page, whenever the beacon happens to fire. -->
 <script data-goatcounter="https://perrymason.stats.gamesmarts.net/count"
         data-goatcounter-settings='{"path": "/"}'
-        async src="//perrymason.stats.gamesmarts.net/count.js"></script>
+        async src="https://perrymason.stats.gamesmarts.net/count.js"></script>
 </body>
 </html>
