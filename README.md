@@ -52,7 +52,9 @@ Live at **https://perrymason.gamesmarts.net** (see `CNAME`).
 - `scripts/lint-squares.js` — fails if `squares.txt` can't make a 5×5 card, has bad lines or a
   one-member group, or has a square or word too long for a cell.
 - `.github/workflows/ci.yml` — runs the tests and the lint on push / PR, then deploys `main`.
-- `.githooks/pre-push` — optional local gate that runs the same tests and lint before a push.
+- `scripts/check.sh` — the one gate: the tests and the lint, with a skipped test counted as a failure.
+  CI's test job and the pre-push hook both run it; add a new check there, not to one caller.
+- `.githooks/pre-push` — optional local gate that runs `scripts/check.sh` before a push.
 
 ## Editing the squares
 
@@ -85,8 +87,9 @@ old cards.
 
 ```sh
 python3 -m http.server 8000   # then open http://localhost:8000
-node --test                   # unit tests
-node scripts/lint-squares.js  # content lint
+scripts/check.sh              # THE GATE: tests + content lint, nothing skipped (what CI and the hook run)
+node --test                   # just the tests
+node scripts/lint-squares.js  # just the content lint
 ```
 
 CI runs on pull requests and on pushes to `main`. A branch with no PR gets no CI run. To catch a bad `squares.txt` edit before
