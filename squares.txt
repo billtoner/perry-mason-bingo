@@ -11,10 +11,10 @@
 
 Judge bangs the gavel | 2
 Defendant is having an affair | 2
-“Immaterial, irrelevant, incompetent!” | 4
+“Incompetent, irrelevant, and immaterial!” | 5
 Blackmail is involved | 3
 Killer confesses on the stand | 3
-Murder weapon is a knife or blunt object | 3 | murder
+Murder weapon is a knife or blunt object | 4 | murder
 Mistaken or hidden identity | 2
 Perry and Della traveling together | 2
 Hello, Beautiful! | 5
@@ -23,25 +23,27 @@ Scene in the jail interview room | 3
 Episode title uses alliteration | 4
 Gertie mentioned | 4
 Gertie makes an appearance on the show | 1
-Della holding Perry’s arm | 3
-Judge overrules Hamilton Burger | 4
+Della holding Perry’s arm | 1
+Judge overrules Burger | 4
 Della brings Perry coffee or food | 3
-Preliminary hearing, not a trial | 4
 Della and Perry dining at a restaurant | 3
 Perry cross-examines Tragg | 3
+Burger cross-examines Tragg | 3
 Episode involves a boat | 1
-Murder weapon is a gun | 4 | murder
+Murder weapon is a gun | 5 | murder
 Motive has to do with inheritance | 2
-Paul in a sports car | 3
+Paul’s sports car seen | 2
 Client is a young woman in trouble | 2
 Client lies to Perry | 2
 Court scenes are not in L.A. | 2
-Tragg walks in on Perry near the dead body | 3
-Murder caused by strangulation | 2 | murder
+Tragg walks in on Perry near the dead body | 2
+Murder caused by strangulation | 1 | murder
 Court clerk swears in a witness | 3
 Paul wearing a tweed suit | 4
+Paul eating something | 4
 Judge overrules Perry Mason | 3
 Paul phones in a report | 3
+Paul flips through his black notebook | 3
 Paul perched on the edge of Perry’s desk | 3
 Paul delivers key evidence just in time | 2
 Della takes shorthand | 4
@@ -52,3 +54,13 @@ Tragg takes someone downtown | 3
 Client finds the body, grabs the weapon | 3
 The defendant threatened the victim | 3
 Defendant’s prints on the murder weapon | 3
+Surprise witness takes the stand | 3
+Real killer breaks down in gallery | 2
+Witness breaks down crying | 3
+Coroner testifies to time of death | 3
+“Move to strike from the record!” | 2
+Phone rings in Perry’s office | 3
+Della types at her desk | 3
+Someone lights a cigarette | 4
+A cocktail or drink is poured | 3
+Perry visits the crime scene | 3
