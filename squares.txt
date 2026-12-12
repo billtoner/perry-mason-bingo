@@ -17,7 +17,7 @@ Killer confesses on the stand | 3
 Murder weapon is a knife or blunt object | 4 | murder
 Mistaken or hidden identity | 2
 Perry and Della traveling together | 2
-Hello, Beautiful! | 5
+“Hello, Beautiful!” | 5
 Murder weapon is a poison or drug | 3 | murder
 Scene in the jail interview room | 3
 Episode title uses alliteration | 4
@@ -51,13 +51,14 @@ Della ushers a client in | 4
 Burger: Perry’s “fishing expedition” | 2
 Burger calls Tragg to the stand | 3
 Tragg takes someone downtown | 3
+Tragg confirms the murder weapon | 3
 Client is seen near the dead body | 3
-The defendant threatened the victim | 3
+Defendant threatened to kill the victim | 3
 Defendant’s prints on the murder weapon | 3
 Surprise witness takes the stand | 3
 Real killer breaks down in gallery | 2
 Witness breaks down crying | 3
-Coroner testifies to time of death | 3
+Coroner testifies to the time of death | 3
 “Move to strike from the record!” | 2
 Phone rings in Perry’s office | 3
 Della types at her desk | 3
