@@ -110,14 +110,6 @@
     if (typeof str === "string" && str.length === total && /^[01]*$/.test(str)) return str.split("").map(function (ch) { return ch === "1"; });
     return null;
   }
-  // parse a stored "<seed>_<size>" last-card token into {seed, size}; null if missing/malformed
-  function parseLast(str) {
-    if (typeof str !== "string") return null;
-    var m = /^(\d+)_(\d+)$/.exec(str);
-    if (!m || !validSize(parseInt(m[2], 10))) return null;
-    return { seed: parseInt(m[1], 10) >>> 0, size: parseInt(m[2], 10) };
-  }
-
   // Cheap first check on a fetched squares.txt body. A captive portal or a misconfigured host
   // can answer 200 with an HTML page; parsed as squares that would deal a card of markup.
   // (The page additionally requires the body to parse to enough squares for a card.)
@@ -129,23 +121,20 @@
 
   // What counts as a legal board size, and the default. The readers above and the page's build()
   // use these; the page still names the two sizes itself where it must (its 4x4/5x5 buttons, "Four"/"Five").
-  var DEFAULT_SIZE = 4;   // board for a first-time visitor, and for a ?seed= link that carries no size
+  var DEFAULT_SIZE = 4;   // board for any visit without a ?seed= link, and for a ?seed= link that carries no size
   function validSize(n) { return n === 4 || n === 5; }
 
   // Which card to open on page load.
   //   urlSeed: seed from the URL, or null    urlSize: 4, 5, or 0 when absent
-  //   last:    {seed, size} of the last card played in this browser, or null
-  // Returns {seed, size, own}: seed null means "deal a random card"; own is false when the card
-  // came from a link (someone else's card until the visitor starts playing it).
-  // Precedence: a ?seed= link always wins and ignores the last card entirely; otherwise resume
-  // the last card; otherwise a fresh default-size card. ?size= overrides the size in every case.
-  function resolveStart(urlSeed, urlSize, last) {
+  // Returns {seed, size}: seed null means "deal a fresh random card".
+  // A ?seed= link opens that exact card; every other visit (bare, or ?size= only) deals a fresh
+  // random card. There is no last-card resume: a bare visit always starts fresh at the default
+  // size. ?size= sets the size (4 or 5); absent or out of range falls back to DEFAULT_SIZE.
+  function resolveStart(urlSeed, urlSize) {
     var fromLink = urlSeed !== null && urlSeed !== undefined;
-    var resume = (!fromLink && last) ? last : null;
     return {
-      seed: fromLink ? urlSeed : (resume ? resume.seed : null),
-      size: validSize(urlSize) ? urlSize : (resume && validSize(resume.size) ? resume.size : DEFAULT_SIZE),
-      own: !fromLink
+      seed: fromLink ? urlSeed : null,
+      size: validSize(urlSize) ? urlSize : DEFAULT_SIZE
     };
   }
 
@@ -179,7 +168,7 @@
     mulberry32: mulberry32, eff: eff, weightedPick: weightedPick,
     parseSquares: parseSquares, capacity: capacity, cardFingerprint: cardFingerprint,
     readSeed: readSeed, readSize: readSize, encodeMarks: encodeMarks, decodeMarks: decodeMarks,
-    parseLast: parseLast, hasWin: hasWin, looksLikeSquares: looksLikeSquares,
+    hasWin: hasWin, looksLikeSquares: looksLikeSquares,
     DEFAULT_SIZE: DEFAULT_SIZE, validSize: validSize, resolveStart: resolveStart, touchIndex: touchIndex, adoptIndex: adoptIndex
   };
 });

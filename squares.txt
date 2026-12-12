@@ -51,7 +51,7 @@ Della ushers a client in | 4
 Burger: Perry’s “fishing expedition” | 2
 Burger calls Tragg to the stand | 3
 Tragg takes someone downtown | 3
-Client finds the body, grabs the weapon | 3
+Client is seen near the dead body | 3
 The defendant threatened the victim | 3
 Defendant’s prints on the murder weapon | 3
 Surprise witness takes the stand | 3

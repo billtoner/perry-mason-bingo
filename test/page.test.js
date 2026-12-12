@@ -164,7 +164,7 @@ test("first visit deals a 4x4 card, enables the controls and remembers the card"
   const seed = Bingo.readSeed(p.loc.search, "");
   assert.ok(seed > 0, "the URL carries the dealt seed");
   assert.strictEqual(Bingo.readSize(p.loc.search), 4);
-  assert.strictEqual(p.store.pmb_last, seed + "_4");
+  assert.strictEqual(p.store.pmb_last, undefined, "the last card is no longer remembered for resume");
   assert.strictEqual(p.els.cardno.textContent, "Card #" + seed);
   assert.strictEqual(p.store.pmb_squares, SQUARES_TXT, "the good list is cached for offline reloads");
   assert.deepStrictEqual(p.logged, []);
@@ -341,29 +341,34 @@ test("the changed-card notice is once per loss: a second loss is announced, and 
 
 test("no changed-card notice where no marks of this card and size exist", async () => {
   // marks saved before fingerprints existed (no fingerprint in the key) are not evidence of a list edit
-  const legacy = await openPage({ storage: { pmb_last: "77_4", pmb_marks_77_4: "1000000000000000" }, fetch: servesEdited });
+  const legacy = await openPage({ storage: { pmb_marks_77_4: "1000000000000000" }, fetch: servesEdited });
   assert.strictEqual(legacy.els.copymsg.textContent, "", "a pre-fingerprint key is not an orphan");
   const first = await openPage();
   first.click(first.cells()[0]);
+  const firstSeed = Bingo.readSeed(first.loc.search, "");
   const linked = await openPage({ url: "?seed=4242&size=4", storage: first.store, fetch: servesEdited });
   assert.strictEqual(linked.els.copymsg.textContent, "", "someone else's card");
-  const other = await openPage({ url: "?size=5", storage: first.store });          // same seed, other size, list unchanged
+  const other = await openPage({ url: "?seed=" + firstSeed + "&size=5", storage: first.store });   // same seed, other size, list unchanged
   assert.strictEqual(other.cells().length, 25);
   assert.strictEqual(other.els.copymsg.textContent, "", "4x4 marks say nothing about the 5x5 card");
 });
 
-test("a shared link does not replace the resume card until a square is marked", async () => {
-  const store = { pmb_last: "77_4" };
-  const p = await openPage({ url: "?seed=12345&size=5", storage: store });
-  assert.strictEqual(p.cells().length, 25);
-  assert.strictEqual(p.els.rowword.textContent, "Five");
-  assert.strictEqual(store.pmb_last, "77_4", "just looking at a friend's card keeps your own");
-  p.click(p.cells()[7]);
-  assert.strictEqual(store.pmb_last, "12345_5", "playing it makes it yours");
+test("a bare visit always deals a fresh 4x4, ignoring any earlier card; a ?seed= link still opens that card", async () => {
+  // even with a 5x5 card remembered from before, a bare visit deals fresh at the default 4x4
+  const bare = await openPage({ storage: { pmb_last: "77_5" } });
+  assert.strictEqual(bare.cells().length, 16, "default 4x4, not the remembered 5x5");
+  assert.strictEqual(bare.els.rowword.textContent, "Four");
+  const freshSeed = Bingo.readSeed(bare.loc.search, "");
+  assert.ok(freshSeed > 0, "a real seed is dealt");
+  assert.notStrictEqual(freshSeed, 77, "a fresh random card, not the remembered one");
+  assert.strictEqual(bare.store.pmb_last, undefined, "the stale resume key is cleared, not written");
 
-  const bare = await openPage({ storage: { pmb_last: "77_5" } });   // bare revisit resumes seed and size
-  assert.strictEqual(bare.cells().length, 25);
-  assert.strictEqual(Bingo.readSeed(bare.loc.search, ""), 77);
+  // a shared ?seed= link still opens that exact card, at its size
+  const link = await openPage({ url: "?seed=12345&size=5", storage: { pmb_last: "77_5" } });
+  assert.strictEqual(link.cells().length, 25);
+  assert.strictEqual(Bingo.readSeed(link.loc.search, ""), 12345);
+  link.click(link.cells()[7]);
+  assert.strictEqual(link.store.pmb_last, undefined, "playing a card no longer writes a resume key");
 });
 
 test("marks persist per card; New card and Back restore the right one; size switch keeps the seed", async () => {
@@ -377,12 +382,10 @@ test("marks persist per card; New card and Back restore the right one; size swit
   await p.popTo(first);                                     // browser Back
   assert.strictEqual(p.els.cardno.textContent, "Card #" + seed);
   assert.ok(p.cells()[2].classList.contains("marked"), "marks come back with the card");
-  assert.strictEqual(p.store.pmb_last, seed + "_4");
 
   p.click(p.els.size5);
   assert.strictEqual(p.cells().length, 25);
   assert.strictEqual(Bingo.readSeed(p.loc.search, ""), seed);
-  assert.strictEqual(p.store.pmb_last, seed + "_5");
   assert.strictEqual(pressed(p.els.size5), "true");
 
   p.click(p.els.size4);
@@ -436,14 +439,13 @@ test("a size the list can't fill keeps the current card and says why", async () 
   const twenty = Array.from({ length: 20 }, (_, i) => "Square " + i + " | 3").join("\n");
   const p = await openPage({ fetch: () => Promise.resolve({ ok: true, text: () => Promise.resolve(twenty) }) });
   assert.strictEqual(p.cells().length, 16);
-  const href = p.loc.href, last = p.store.pmb_last;
+  const href = p.loc.href;
   p.click(p.els.size5);
   assert.strictEqual(p.cells().length, 16, "the card on screen is untouched");
   assert.ok(!p.els.grid.classList.contains("is-error"));
   assert.match(p.els.copymsg.textContent, /Need at least 25 squares/);
   assert.strictEqual(pressed(p.els.size4), "true");
   assert.strictEqual(p.loc.href, href);
-  assert.strictEqual(p.store.pmb_last, last);
   assert.strictEqual(p.els.new.disabled, false);
 });
 
@@ -523,9 +525,9 @@ test("slow connection with a saved list: play from the saved copy at 3s, and sti
   assert.deepStrictEqual(fast.delays(), []);
 });
 
-test("a remembered 5x5 that the list can't fill opens as 4x4 instead of dead-ending", async () => {
+test("a ?size=5 link the list can't fill opens as 4x4 instead of dead-ending", async () => {
   const twenty = Array.from({ length: 20 }, (_, i) => "Square " + i + " | 3").join("\n");
-  const p = await openPage({ storage: { pmb_last: "31_5" }, fetch: () => Promise.resolve({ ok: true, text: () => Promise.resolve(twenty) }) });
+  const p = await openPage({ url: "?seed=31&size=5", fetch: () => Promise.resolve({ ok: true, text: () => Promise.resolve(twenty) }) });
   assert.strictEqual(p.cells().length, 16);
   assert.ok(!p.els.grid.classList.contains("is-error"));
   assert.strictEqual(p.els.cardno.textContent, "Card #31");

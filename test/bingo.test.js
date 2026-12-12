@@ -3,7 +3,7 @@ const { test } = require("node:test");
 const assert = require("node:assert");
 const {
   mulberry32, weightedPick, parseSquares, capacity, cardFingerprint,
-  readSeed, readSize, encodeMarks, decodeMarks, parseLast, hasWin,
+  readSeed, readSize, encodeMarks, decodeMarks, hasWin,
   resolveStart, touchIndex, adoptIndex, DEFAULT_SIZE, validSize, looksLikeSquares,
 } = require("../bingo.js");
 const fs = require("node:fs");
@@ -167,22 +167,20 @@ test("encodeMarks / decodeMarks round-trip; decode rejects wrong length or non-s
   assert.strictEqual(decodeMarks("10 1", 4), null);
 });
 
-test("resolveStart: URL seed wins, else resume the last card, else a fresh 4x4", () => {
-  const last = { seed: 77, size: 5 };
+test("resolveStart: a ?seed= link opens that card; every other visit deals a fresh default card", () => {
   assert.strictEqual(DEFAULT_SIZE, 4);
-  // first visit: nothing known -> random seed (null), default size, and the card is the visitor's own
-  assert.deepStrictEqual(resolveStart(null, 0, null), { seed: null, size: 4, own: true });
-  // bare revisit resumes the last card, seed and size
-  assert.deepStrictEqual(resolveStart(null, 0, last), { seed: 77, size: 5, own: true });
-  // a shared link always wins and ignores the last card entirely (including its size)
-  assert.deepStrictEqual(resolveStart(9, 0, last), { seed: 9, size: 4, own: false });
-  assert.deepStrictEqual(resolveStart(9, 5, last), { seed: 9, size: 5, own: false });
-  assert.deepStrictEqual(resolveStart(0, 4, last), { seed: 0, size: 4, own: false });   // seed 0 is a real seed
-  // ?size= alone overrides the resumed size but keeps the resumed seed
-  assert.deepStrictEqual(resolveStart(null, 4, last), { seed: 77, size: 4, own: true });
-  // junk sizes fall back rather than leaking through
-  assert.deepStrictEqual(resolveStart(null, 3, null), { seed: null, size: 4, own: true });
-  assert.deepStrictEqual(resolveStart(null, 0, { seed: 1, size: 9 }), { seed: 1, size: 4, own: true });
+  // no seed in the URL -> a fresh random card (seed null) at the default size
+  assert.deepStrictEqual(resolveStart(null, 0), { seed: null, size: 4 });
+  // a ?seed= link opens that exact card; ?size= sets the size, default 4
+  assert.deepStrictEqual(resolveStart(9, 0), { seed: 9, size: 4 });
+  assert.deepStrictEqual(resolveStart(9, 5), { seed: 9, size: 5 });
+  assert.deepStrictEqual(resolveStart(0, 4), { seed: 0, size: 4 });   // seed 0 is a real seed
+  // ?size= on a bare visit sets the size but still deals a fresh random card (no resume)
+  assert.deepStrictEqual(resolveStart(null, 4), { seed: null, size: 4 });
+  assert.deepStrictEqual(resolveStart(null, 5), { seed: null, size: 5 });
+  // junk sizes fall back to the default rather than leaking through
+  assert.deepStrictEqual(resolveStart(null, 3), { seed: null, size: 4 });
+  assert.deepStrictEqual(resolveStart(9, 9), { seed: 9, size: 4 });
 });
 
 test("touchIndex moves a key to most-recent and evicts the oldest beyond the cap", () => {
@@ -203,16 +201,6 @@ test("adoptIndex treats untracked legacy keys as oldest and caps the result", ()
   assert.deepStrictEqual(adoptIndex(["x", "y"], ["l1", "l2"], 3), { index: ["l2", "x", "y"], evicted: ["l1"] });
   // already-tracked keys are not duplicated
   assert.deepStrictEqual(adoptIndex(["x"], ["x", "l1"], 3), { index: ["l1", "x"], evicted: [] });
-});
-
-test("parseLast reads a <seed>_<size> token and rejects junk", () => {
-  assert.deepStrictEqual(parseLast("1234_5"), { seed: 1234, size: 5 });
-  assert.deepStrictEqual(parseLast("0_4"), { seed: 0, size: 4 });     // seed 0 is valid
-  assert.strictEqual(parseLast("1234_3"), null);                       // size out of range
-  assert.strictEqual(parseLast("abc_5"), null);
-  assert.strictEqual(parseLast("5"), null);
-  assert.strictEqual(parseLast(null), null);
-  assert.strictEqual(parseLast(""), null);
 });
 
 test("parseSquares handles weights, groups, blanks, bad input and duplicates", () => {

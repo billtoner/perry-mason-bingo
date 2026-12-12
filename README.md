@@ -18,23 +18,23 @@ Live at **https://perrymason.gamesmarts.net** (see `CNAME`).
   diagonal), flashes a "Bingo!" banner over the card for a moment, and then leaves the card
   outlined so you can keep playing. Your marks are saved in your browser, so reloading
   mid-episode keeps your progress.
-- **Pick up where you left off.** The last card you played is remembered, so returning to the
-  site later — even the next day — resumes that same card with your marks intact (same browser).
-  The exception is an edit to `squares.txt`: a card is dealt from its seed and the current list,
-  so after a list change the same card number has different squares and the old marks can't be
-  shown on it. If you had marked squares on that card, the page says so when you next open it,
-  rather than showing a blank card without comment. (The old marks stay saved while they are
-  among your 24 most recent cards, and come back if the list is restored in that time.)
-  "New card" starts a fresh one; a shared `?seed=` link always opens that specific card, and
-  only becomes the card you resume once you mark a square on it — so glancing at a friend's
-  link doesn't lose your own game.
+- **Fresh each visit; reloads keep the card.** A card's address carries its seed and size, so
+  reloading the page — or reopening a card's `?seed=` link — brings back that exact card with
+  your marks intact (same browser). But visiting the bare site address always deals a fresh 4×4
+  card: the game does not resume your last card from a plain visit, so you start clean each time.
+  Note the effect of a `squares.txt` edit: a card is dealt from its seed and the current list, so
+  after a list change the same card number has different squares and the old marks can't be shown
+  on it. If you had marked squares on such a card, the page says so when you next open its link,
+  rather than showing a blank card without comment. (The old marks stay saved while they are among
+  your 24 most recent cards, and come back if the list is restored in that time.) "New card" and a
+  bare visit both start fresh; a shared `?seed=` link always opens that specific card.
 - **Print option.** "Print this card" renders the current card clean, in black-and-white,
   including its seed and size so a paper card can be reproduced.
 - **Shareable cards.** Every card is defined by a seed and size in the URL
   (`?seed=NNN&size=N`). Use "Share / save card" and send it — the recipient gets the
   identical board (the link carries the card, not your marks).
 - **No backend, no accounts, no cookies.** The game runs entirely in the browser. What it stores
-  stays in this browser's local storage: the last card you played (seed and size), your marks
+  stays in this browser's local storage: your marks
   for up to 24 recent cards, which changed-card notices you have already seen, and a copy of the squares list so the card still loads on a flaky connection (not a full
   offline mode: the page itself still has to come from the network or the browser's cache). The page loads a self-hosted, cookie-less
   [GoatCounter](https://www.goatcounter.com/) script that keeps an anonymous count of page

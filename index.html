@@ -332,10 +332,6 @@ footer{
   function readSeedFromUrl(){ return Bingo.readSeed(location.search, location.hash); }
   function randomSeed(){ return (Math.floor(Math.random() * 4294967295) + 1) >>> 0; } // 1..2^32-1, never 0
   function readSizeFromUrl(){ return Bingo.readSize(location.search); }
-  // Remember the last card played (seed+size) so returning to the bare site resumes it,
-  // marks and all, instead of dealing a fresh random card. The size preference lives here too.
-  function saveLast(){ try { localStorage.setItem("pmb_last", cur.seed + "_" + cur.size); } catch(e){} }
-  function readLast(){ try { return Bingo.parseLast(localStorage.getItem("pmb_last")); } catch(e){ return null; } }
   // Losses the player has already been told about, so a notice is not repeated: a short list of
   // orphaned marks keys.
   var NOTIFIED_CAP = 24;
@@ -362,10 +358,7 @@ footer{
     else showError(msg);
   }
 
-  // own: the visitor chose this card (new card, size switch, resume, Back/Forward), so it becomes
-  // the card a bare revisit resumes. A card merely opened from someone's link is not "own" until
-  // the visitor marks a square on it (see toggle) — a friend's link must not replace your game.
-  function build(seed, size, push, own){
+  function build(seed, size, push){
     var N = Bingo.validSize(size) ? size : cur.size;
     var total = N * N;
     var cap = Bingo.capacity(SQUARES);             // a group yields at most one square per card
@@ -388,7 +381,6 @@ footer{
     if (restored) touchMarksKey(marksKey());        // keep the card you're looking at from being evicted
     render();
     syncUrl(push);
-    if (own) saveLast();                            // remember this card so a bare revisit resumes it
     setLoaded(true);
     return true;
   }
@@ -436,7 +428,6 @@ footer{
     cell.classList.toggle("marked", cur.marks[i]);
     cell.setAttribute("aria-pressed", cur.marks[i] ? "true" : "false");
     saveMarks();
-    saveLast();        // playing a card makes it yours, including one opened from a shared link
     checkWin(true);
   }
 
@@ -494,7 +485,7 @@ footer{
   document.getElementById("new").addEventListener("click", function(){
     if (!loaded) return;
     if (hasMarks() && !window.confirm("Start a new card? You can return to this one with your browser's Back button.")) return;
-    build(randomSeed(), cur.size, true, true);
+    build(randomSeed(), cur.size, true);
   });
   document.getElementById("clear").addEventListener("click", function(){
     if (!loaded) return;
@@ -538,7 +529,7 @@ footer{
     }
   });
   // size change keeps the same seed; marks persist per size, so a mis-tap is reversible
-  function setSize(n){ if (loaded && n !== cur.size) build(cur.seed, n, true, true); }
+  function setSize(n){ if (loaded && n !== cur.size) build(cur.seed, n, true); }
   btn4.addEventListener("click", function(){ setSize(4); });
   btn5.addEventListener("click", function(){ setSize(5); });
 
@@ -547,7 +538,7 @@ footer{
     var s = readSeedFromUrl(), z = readSizeFromUrl() || cur.size;
     var seed = (s === null) ? cur.seed : s;
     // if that card can't be built the current one stays up, so put the address back in step with it
-    if ((seed !== cur.seed || z !== cur.size) && !build(seed, z, false, true)) syncUrl(false);
+    if ((seed !== cur.seed || z !== cur.size) && !build(seed, z, false)) syncUrl(false);
   });
 
   // The same card open in another tab or window: adopt its marks as they change, instead of the
@@ -589,13 +580,12 @@ footer{
     return;
   }
 
-  // On a bare visit (no ?seed), resume the last card played — same seed and size, marks and all —
-  // so pausing mid-episode and coming back later just works. A shared ?seed= link always wins,
-  // so recipients still get that exact card. First-time visitors get a fresh random card.
-  // The precedence itself lives in Bingo.resolveStart, where it is unit-tested.
-  var start = Bingo.resolveStart(readSeedFromUrl(), readSizeFromUrl(), readLast());
-  // One-time migration (added 2026-11-27; safe to delete after mid-2027, as is adoptLegacyMarks):
-  try { localStorage.removeItem("pmb_size"); } catch(e){}   // retired key: the size now travels with pmb_last
+  // A shared ?seed= link opens that exact card; every other visit (bare, or ?size= only) deals a
+  // fresh random card at the default size. There is no last-card resume — a bare visit always
+  // starts fresh. The precedence lives in Bingo.resolveStart, where it is unit-tested.
+  var start = Bingo.resolveStart(readSeedFromUrl(), readSizeFromUrl());
+  // Clear retired keys: pmb_size (size once lived here) and pmb_last (the dropped resume card).
+  try { localStorage.removeItem("pmb_size"); localStorage.removeItem("pmb_last"); } catch(e){}
   cur.size = start.size;     // reflect the right size on the toggle and how-to before the first card paints
   updateSizeButtons();
   updateHowto();
@@ -628,7 +618,7 @@ footer{
       SQUARES = list;
       adoptLegacyMarks();   // bound any pre-existing mark keys before we add more
       var seed = start.seed === null ? randomSeed() : start.seed;
-      if (!build(seed, start.size, false, start.own) && start.size !== Bingo.DEFAULT_SIZE) build(seed, Bingo.DEFAULT_SIZE, false, start.own);
+      if (!build(seed, start.size, false) && start.size !== Bingo.DEFAULT_SIZE) build(seed, Bingo.DEFAULT_SIZE, false);
       // Say so, once, when a list edit has left this card's marks behind: the card has no marks
       // for its current squares, but marks exist for the same seed and size under other squares.
       // (If the list changes back, the old marks return with the card and nothing is said.)
