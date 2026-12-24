@@ -555,6 +555,7 @@ footer{
     grid.innerHTML = "";
     var p = document.createElement("p");
     p.className = "loaderr";
+    p.setAttribute("role", "alert");   // #grid is not a live region: without this the message is shown but never spoken
     p.textContent = msg;
     grid.appendChild(p);
     if (retry){

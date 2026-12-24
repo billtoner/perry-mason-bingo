@@ -415,6 +415,17 @@ test("load failure shows a retry panel with disabled controls; retry recovers wi
   assert.strictEqual(p.els.new.disabled, false);
 });
 
+test("a failed load is announced to screen readers: the error message is an alert, and the win region is untouched", async () => {
+  const p = await openPage({ fetch: failFetch });
+  const msg = p.els.grid.children[0];
+  assert.match(msg.textContent, /Couldn’t load the squares list/);
+  assert.strictEqual(msg.getAttribute("role"), "alert", "the squares-list error is announced, not only shown");
+  assert.strictEqual(p.els.winlive.textContent, "", "the win live region is not reused for the error");
+
+  const broken = await openPage({ bingo: false });
+  assert.strictEqual(broken.els.grid.children[0].getAttribute("role"), "alert", "the missing-game-code error is announced too");
+});
+
 test("offline reload falls back to the cached squares list and keeps the marks", async () => {
   const p = await openPage();
   p.click(p.cells()[4]);
