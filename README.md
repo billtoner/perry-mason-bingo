@@ -92,7 +92,7 @@ node --test                   # just the tests
 node scripts/lint-squares.js  # just the content lint
 ```
 
-CI runs on pull requests and on pushes to `main`. A branch with no PR gets no CI run. To catch a bad `squares.txt` edit before
+CI runs on pull requests and on pushes to `main`, and can be started by hand (see Deploy). A branch with no PR gets no CI run. To catch a bad `squares.txt` edit before
 it leaves your machine, enable the bundled pre-push hook once per clone:
 
 ```sh
@@ -106,7 +106,10 @@ CDN. No build step. Deployment is via GitHub Pages, gated behind the test job in
 `.github/workflows/ci.yml`: on a push to `main` the tests and lint run first, and only on
 green does the deploy job publish those four files. This relies on **Settings → Pages →
 Source** being **GitHub Actions** (it is); if Pages is ever reset to "deploy from a branch",
-set it back.
+set it back. Setting it back does not start a run, so nothing is published until the next push to
+`main` — to re-publish straight away, start the workflow by hand on `main` (**Actions → CI & Deploy →
+Run workflow**, or `gh workflow run ci.yml --ref main`). A manual run still runs the tests and lint
+first, and deploys only from `main`.
 
 The game logic lives in `bingo.js`, loaded with a `?v=` cache-buster in `index.html` so a
 visitor can't run a cached, stale `bingo.js` (an old parser or draw) against a freshly deployed
