@@ -78,9 +78,12 @@ Paul wearing a tweed suit        ← no "| n" still valid, defaults to 3
 ## Calls I'm making (correct me)
 
 > **Superseded since this was written.** The default grid is now **4×4** (2026-11-25), and the
-> 4×4 button is listed first. The separate remembered-size key is gone (2026-11-27): the size
-> travels with the remembered last card, and absent/unreadable → 4×4. The two bullets below
-> that say 5×5 are kept as the original record.
+> 4×4 button is listed first. The separate remembered-size key is gone (2026-11-27), and so is
+> the remembered last card that the size then travelled with (2026-12-12): the page no longer
+> stores a last card or a size. Current rule: a `?seed=` link opens that exact card, at the
+> link's `size` if that is 4 or 5, else 4×4; every other visit deals a fresh random card — a
+> bare visit at 4×4, a `?size=`-only visit at that size if it is 4 or 5, else 4×4. The two
+> bullets below that say 5×5 are kept as the original record.
 
 - **Default grid = 5×5** (today's behavior; first-time and print default).
 - **URL param `size`** with value `4` or `5`.
