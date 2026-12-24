@@ -67,7 +67,8 @@ Squares live in `squares.txt`, one per line:
 - The weight and group are optional. No weight defaults to 3.
 - `weight` 5 = happens almost every episode (easy mark); 1 = rare.
 - `group` (optional third field) marks mutually-exclusive squares; at most one square per
-  group lands on a card.
+  group lands on a card. Within a group the weights mainly set which member appears: each member
+  competes with its group mates, so it lands less often than an ungrouped square of the same weight.
 - Blank lines and lines starting with `#` are ignored — so a square can't begin with `#`.
 - Keep at least 25 real squares (a 5×5 card needs 25), counting each group once since a group
   puts at most one square on a card. The more squares, the more cards vary.
