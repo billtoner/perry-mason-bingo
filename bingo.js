@@ -58,7 +58,9 @@
       }
       if (parts.length > 3) onWarn("squares.txt line " + (idx + 1) + ": extra field(s) after group ignored");
       if (!sq) { onWarn("squares.txt line " + (idx + 1) + ": no square text — skipping"); return; }
-      var key = sq.toLowerCase();
+      // Duplicate KEY only (the square's text is kept exactly as written): case, runs of
+      // whitespace and curly-vs-straight quotes do not make two squares different.
+      var key = sq.toLowerCase().replace(/\s+/g, " ").replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, "\"");
       if (seen[key]) { onWarn("squares.txt line " + (idx + 1) + ": duplicate square \"" + sq + "\" — skipping"); return; }
       seen[key] = true;
       out.push({ text: sq, weight: w, group: group });

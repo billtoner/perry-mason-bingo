@@ -266,6 +266,35 @@ test("parseSquares: null-proto names, case-insensitive dups, empty text and extr
   assert.ok(warn.some((w) => /duplicate square "dup"/.test(w)));
 });
 
+test("parseSquares: squares differing only in internal spacing are duplicates; kept text is as written", () => {
+  const warn = [];
+  const out = parseSquares(["Gertie  mentioned | 2", "Gertie mentioned", "Gertie\tmentioned"].join("\n"), (m) => warn.push(m));
+  // the first one wins and its text is NOT collapsed — only the comparison key is normalised
+  assert.deepStrictEqual(out, [{ text: "Gertie  mentioned", weight: 2, group: "" }]);
+  assert.strictEqual(warn.length, 2);
+  assert.ok(warn.some((w) => /line 2: duplicate square "Gertie mentioned"/.test(w)));
+  assert.ok(warn.some((w) => /line 3: duplicate square "Gertie\tmentioned"/.test(w)));
+});
+
+test("parseSquares: squares differing only in curly vs straight quotes are duplicates; kept text is as written", () => {
+  const warn = [];
+  const out = parseSquares(
+    ["It\u2019s a trap", "It's a trap", "\u201CHello, Beautiful!\u201D", "\"Hello, Beautiful!\"", "\u2018Quoted\u2019", "'Quoted'"].join("\n"),
+    (m) => warn.push(m)
+  );
+  assert.deepStrictEqual(out, [
+    { text: "It\u2019s a trap", weight: 3, group: "" },
+    { text: "\u201CHello, Beautiful!\u201D", weight: 3, group: "" },
+    { text: "\u2018Quoted\u2019", weight: 3, group: "" },
+  ]);
+  assert.strictEqual(warn.length, 3);
+  assert.ok(warn.some((w) => /line 2: duplicate square "It's a trap"/.test(w)));
+  assert.ok(warn.some((w) => /line 4: duplicate square/.test(w)));
+  assert.ok(warn.some((w) => /line 6: duplicate square/.test(w)));
+  // genuinely different squares are still distinct
+  assert.strictEqual(parseSquares("Its a trap\nIt's a trap\nIt's atrap", () => {}).length, 3);
+});
+
 test("hasWin detects every line at N=4 and N=5 and no false positives", () => {
   for (const N of [4, 5]) {
     const total = N * N;
