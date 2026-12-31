@@ -4,7 +4,7 @@ A single-page, play-along bingo game for watching *Perry Mason* episodes. Start 
 episode, then tap a square whenever it happens on screen. Four or five in a row — across,
 down, or corner to corner — wins.
 
-Live at **https://perrymason.gamesmarts.net** (see `CNAME`).
+Live at **https://perrymason.gamesmarts.net**.
 
 ## What it does
 
@@ -102,8 +102,8 @@ git config core.hooksPath .githooks
 
 ## Deploy
 
-Static page — serve `index.html`, `bingo.js`, `squares.txt` and `CNAME` from any web host /
-CDN. No build step. Deployment is via GitHub Pages, gated behind the test job in
+Static page — serve `index.html`, `bingo.js` and `squares.txt` from any web host / CDN. No
+build step. Deployment is via GitHub Pages, gated behind the test job in
 `.github/workflows/ci.yml`: on a push to `main` the tests and lint run first, and only on
 green does the deploy job publish those four files. This relies on **Settings → Pages →
 Source** being **GitHub Actions** (it is); if Pages is ever reset to "deploy from a branch",
@@ -111,6 +111,12 @@ set it back. Setting it back does not start a run, so nothing is published until
 `main` — to re-publish straight away, start the workflow by hand on `main` (**Actions → CI & Deploy →
 Run workflow**, or `gh workflow run ci.yml --ref main`). A manual run still runs the tests and lint
 first, and deploys only from `main`.
+
+The custom domain (`perrymason.gamesmarts.net`) lives in **Settings → Pages**, not in the repo's
+`CNAME` file: under the GitHub Actions deploy, an existing `CNAME` file is ignored and is not
+required. The deploy still copies `CNAME` into the published artifact, so it is served as a plain
+file at `/CNAME`, but editing it does not move the domain — change the domain in Pages settings.
+On any other host the file means nothing.
 
 The game logic lives in `bingo.js`, loaded with a `?v=` cache-buster in `index.html` so a
 visitor can't run a cached, stale `bingo.js` (an old parser or draw) against a freshly deployed
