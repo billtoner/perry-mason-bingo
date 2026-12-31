@@ -93,11 +93,16 @@ old cards.
 ## Develop / test
 
 ```sh
-python3 -m http.server 8000   # then open http://localhost:8000
-scripts/check.sh              # THE GATE: tests + content lint, nothing skipped (what CI and the hook run)
-node --test                   # just the tests
-node scripts/lint-squares.js  # just the content lint
+python3 -m http.server 8000 --bind 127.0.0.1   # serve to this machine only; open http://localhost:8000
+scripts/check.sh               # THE GATE: tests + content lint, nothing skipped (what CI and the hook run)
+node --test                    # just the tests
+node scripts/lint-squares.js   # just the content lint
 ```
+
+`--bind 127.0.0.1` keeps the dev server off the local network: without it `http.server` binds
+every interface and serves the whole working directory — including `.git/` and untracked files —
+to anyone on the same Wi-Fi. The tests need **Node 18 or newer** (for the built-in `node --test`
+runner); CI runs on the current LTS (`lts/*`).
 
 CI runs on pull requests and on pushes to `main`, and can be started by hand (see Deploy). A branch with no PR gets no CI run. To catch a bad `squares.txt` edit before
 it leaves your machine, enable the bundled pre-push hook once per clone:
