@@ -77,8 +77,14 @@ Squares live in `squares.txt`, one per line:
   longer ones). These limits keep the grid tidy; they do not guarantee a word stays on one line.
   Words of 11 to 13 characters were measured breaking across two lines on phones (usually at a
   hyphen; a cell grows rather than cutting text off). Shorter words read best.
+- No duplicate squares. Two lines count as the same square when their text matches ignoring case,
+  runs of whitespace, and curly-vs-straight quotes; the repeated line is dropped.
+- A weight, if given, must be a whole number from 1 to 5. The page quietly falls back to 3 for a
+  bad weight (`6`, `2.5`, …), but the lint refuses it and fails the build.
+- Group names are compared ignoring case (`Murder` and `murder` are one group), and a line may
+  have at most three `|`-separated fields (text, weight, group) — a fourth is rejected.
 
-The lint (`node scripts/lint-squares.js`) enforces all of the above and blocks the deploy.
+The lint (`node scripts/lint-squares.js`) enforces these rules and blocks the deploy.
 
 Adding a square is a one-line edit — no code changes. Note that editing the list or any weight
 changes which card a given `?seed=` produces, so previously shared links won't reproduce their
