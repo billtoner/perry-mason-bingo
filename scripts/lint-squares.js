@@ -4,7 +4,7 @@
 // or a square (or single word) over the length limits that keep cells tidy on a phone.
 const fs = require("fs");
 const path = require("path");
-const { parseSquares, capacity } = require("../bingo.js");
+const { parseSquares, capacity, looksLikeSquares } = require("../bingo.js");
 
 // Usage: lint-squares.js [file]   (defaults to the repo's squares.txt; the tests pass temp files)
 const file = process.argv[2] || path.join(__dirname, "..", "squares.txt");
@@ -22,6 +22,14 @@ const MAX_LEN = 42;
 const MAX_WORD = 13;
 
 let ok = true;
+// The page runs looksLikeSquares() on the fetched body first and refuses the WHOLE list if it
+// fails — a guard against a captive portal / host error page served with a 200. A real squares
+// file whose first line starts with "<" trips it too: it parses and lints fine but every visitor
+// gets an error. Mirror the guard here so such a body can't pass the gate and deploy.
+if (!looksLikeSquares(text)) {
+  console.error('FAIL: squares.txt starts with "<" or has no content, so the page would refuse the whole list as markup. Reword or remove the first line.');
+  ok = false;
+}
 // Capacity, not raw count: a group contributes at most one square per card.
 const cap = capacity(squares);
 if (cap < 25) {

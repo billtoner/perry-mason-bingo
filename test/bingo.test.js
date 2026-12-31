@@ -394,3 +394,14 @@ test("lint-squares fails on low capacity, a one-member group, an over-long squar
   assert.strictEqual(warned.status, 1);
   assert.match(warned.stderr, /invalid weight "9"/);
 });
+
+test("lint-squares fails a body the page would refuse whole (looksLikeSquares)", () => {
+  // 25 otherwise-valid squares, but the first line starts with "<", so the page's
+  // looksLikeSquares() refuses the entire body as markup and every visitor sees an error.
+  // Capacity is fine, so without mirroring that guard the lint passes and the deploy ships it.
+  const markupFirst = lint(["<Objection!> shouted | 3"].concat(plain(24)));
+  assert.strictEqual(markupFirst.status, 1, markupFirst.stdout + markupFirst.stderr);
+  assert.match(markupFirst.stderr, /the page would refuse the whole list/);
+  // a normal list (first line is ordinary text) is unaffected
+  assert.strictEqual(lint(plain(25)).status, 0);
+});
