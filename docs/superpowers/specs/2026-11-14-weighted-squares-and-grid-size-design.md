@@ -3,6 +3,23 @@
 **Date:** 2026-11-14
 **Status:** implemented (2026-11-14)
 
+> **Point-in-time design record.** This captured the plan on 2026-11-14; the code has moved on
+> since. `bingo.js` and `README.md` are authoritative for current behaviour — where they and this
+> document differ, they win. The body below is kept as the original plan; the divergences worth
+> knowing (also see the dated note under "Calls I'm making" for the grid-size changes):
+> - **The draw is steeper than linear in weight.** Each remaining square's chance is proportional
+>   to its weight *squared* (`eff(w) = w * w` in `bingo.js`), not to the weight itself as "The how"
+>   describes, so rare squares stay rarer.
+> - **A group is drawn whole, not per member.** When a grouped square is picked, every other member
+>   of its group is dropped from the pool, so at most one square of a group lands on a card.
+> - **The minimum-squares guard counts capacity, not a raw square count.** It compares N² against
+>   the pool's effective capacity (ungrouped squares + one per distinct group), and the smallest
+>   board is now 4×4, so the floor is 16, not a flat 25.
+> - **Marks are keyed to the exact card, bounded, and dropped on a list edit.** They persist by
+>   seed + size *and* a fingerprint of the card's squares (not seed + size alone), only the 24
+>   most-recent cards are kept (LRU), and a list/weight/group edit that changes a card's squares
+>   orphans its marks and shows a one-time notice rather than restoring them onto different squares.
+
 ## Intent / why
 Two linked improvements to make the game fairer and more flexible:
 1. **Weighted squares.** Each square gets a 1–5 weight (5 = happens in almost

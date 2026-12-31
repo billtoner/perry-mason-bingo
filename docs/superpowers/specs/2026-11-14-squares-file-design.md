@@ -3,6 +3,25 @@
 **Date:** 2026-11-14
 **Status:** implemented (2026-11-14)
 
+> **Point-in-time design record.** This captured the plan on 2026-11-14; the code has moved on
+> since. `bingo.js` and `README.md` are authoritative for current behaviour — where they and this
+> document differ, they win. The body below is kept as the original plan; the divergences worth
+> knowing (also see the dated "Superseded" note below):
+> - **A line is `text | weight 1-5 | group`, not "any line as-is".** The parser splits on `|`,
+>   defaults a missing or invalid weight to 3, and reads an optional third field as an exclusive
+>   group.
+> - **Duplicates are skipped.** Two lines whose text is equal ignoring case, runs of whitespace,
+>   and curly-vs-straight quotes count as one square; the later line is dropped.
+> - **The guard counts capacity and the floor is 16.** The smallest board is 4×4, so a card needs
+>   16 effective squares (ungrouped + one per distinct group), not 25. A failed or too-short load
+>   first falls back to a copy of the list saved in the browser, and only shows the no-list message
+>   when there is no saved copy.
+> - **A content lint gates the deploy.** `scripts/lint-squares.js` fails the build on a list that
+>   cannot fill a 5×5 card, a one-member group, a malformed line, a square over 42 characters, or a
+>   single word over 13 — so it is not the case that "everything else is a square, as-is".
+> - **The deploy stamps `index.html`.** The Pages workflow rewrites the `bingo.js?v=` cache-buster
+>   to the commit SHA on every publish (a one-line `sed`), so "no build step" is not quite literal.
+
 ## Intent / why
 Make adding bingo squares the single, friction-free edit. Today the list is a
 JS array inside `index.html` (`var SQUARES`), so editing content means editing
