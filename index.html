@@ -32,6 +32,10 @@
   --accent:#7a1f1f;       /* oxblood */
   --hover:var(--accent);  /* cell text on hover; overridden in dark, where the accent is under 4.5:1 on a cell */
   --accent-ink:#f7ecd9;
+  --mark-x:#f7ecd9;       /* the big X behind a marked square: kept light (cream) in BOTH themes. In dark
+                             the cell text is dark ink on the oxblood accent; a dark X would darken the
+                             background under that text and drop its contrast to ~3:1. A light X lightens
+                             it instead, so the text stays at/above 4.5:1 (and the X reads as light marks). */
   --brass:#9a7736;
   --tint:#efe6d2;
   --shadow:rgba(26,23,20,.14);  /* card drop shadow (light) */
@@ -122,7 +126,7 @@ h1{
 .cell.marked{ background:var(--accent); color:var(--accent-ink); }
 .cell.marked::after{
   content:"\2715"; position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
-  font-family:var(--display); font-size:2.2rem; color:var(--accent-ink);
+  font-family:var(--display); font-size:2.2rem; color:var(--mark-x);
   opacity:.28; pointer-events:none;
 }
 .cell:focus-visible{ outline:3px solid var(--brass); outline-offset:-3px; }
@@ -185,13 +189,19 @@ footer{
 
 /* Print: only the card, big and clean. */
 @media print{
+  @page{ margin:12mm; }
   :root{ --paper:#fff; --card:#fff; --tint:#f1f1f1; --ink:#000; --muted:#444; --rule:#000; --accent:#000; }
   body{ padding:0; display:block; color:#000; background:#fff; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
   .controls,.howto,footer,.masthead,.banner,.share{ display:none !important; }   /* the card header already carries the title */
   .printonly{ display:inline; }
   #cardno{ display:none; }   /* seed + size is shown by #printid; don't print both */
-  .wrap{ max-width:none; }
-  .card, .won .card{ box-shadow:none; border-width:2px; }
+  /* The card is a square grid, so its height tracks its width. Filling the whole page width (the
+     old max-width:none) makes it taller than a LANDSCAPE page, so it split across two sheets. Cap
+     the width to ~16cm — a size whose square-plus-header height fits either orientation's printable
+     height (Letter/A4, portrait or landscape) — and centre it. break-inside:avoid keeps the card
+     whole on the page rather than letting a stray row spill onto a second sheet. */
+  .wrap{ max-width:16cm; margin:0 auto; }
+  .card, .won .card{ box-shadow:none; border-width:2px; break-inside:avoid; }
   .cell{ font-size:11pt; }
   .cell.marked{ background:#fff !important; color:#000 !important; }
   .cell.marked::after{ display:none; }
