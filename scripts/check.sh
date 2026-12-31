@@ -41,17 +41,27 @@ else
 fi
 
 # Run the tests, show their output, and fail if they failed OR if any test was skipped.
-# node:test prints its summary as `# skipped N` (TAP) or `ℹ skipped N` (spec).
+# node:test prints its summary as `# skipped N` (TAP) or `ℹ skipped N` (spec), and marks each
+# skipped test or suite with a per-line `# SKIP` directive in both reporters.
 strict_tests() {
-  local out rc
+  local out rc plain esc
   out="$("$NODE" --test 2>&1)"; rc=$?
   printf '%s\n' "$out"
   [ "$rc" -eq 0 ] || return "$rc"
-  if grep -Eq '^(# |ℹ )skipped [1-9]' <<<"$out"; then
+  # Match on a colour-stripped copy. With FORCE_COLOR set in the environment, node:test wraps each
+  # summary line in ANSI codes (ESC[34m…pass N…ESC[39m); the anchored patterns below would then
+  # match nothing and a clean run would be refused as "proved nothing". The literal ESC (via printf)
+  # keeps the strip working under BSD sed as well as GNU sed.
+  esc=$(printf '\033')
+  plain="$(printf '%s' "$out" | sed "s/${esc}\[[0-9;]*m//g")"
+  # A skipped test OR suite fails the gate. The "skipped N" summary count misses a skipped suite
+  # (describe.skip): node still reports "skipped 0" for it and only flags it with a per-line
+  # "# SKIP" directive. Catch both the summary count and the directive.
+  if grep -Eq '^(# |ℹ )skipped [1-9]' <<<"$plain" || grep -Eq '# SKIP( |$)' <<<"$plain"; then
     echo "check(bingo): a test was SKIPPED, which this gate counts as a failure." >&2
     return 1
   fi
-  if ! grep -Eq '^(# |ℹ )pass [1-9]' <<<"$out"; then
+  if ! grep -Eq '^(# |ℹ )pass [1-9]' <<<"$plain"; then
     echo "check(bingo): no test reported as passed — the run proved nothing." >&2
     return 1
   fi
