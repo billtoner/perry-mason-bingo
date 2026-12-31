@@ -405,3 +405,86 @@ test("lint-squares fails a body the page would refuse whole (looksLikeSquares)",
   // a normal list (first line is ordinary text) is unaffected
   assert.strictEqual(lint(plain(25)).status, 0);
 });
+
+// --- Coverage: pin behaviours that surviving mutations / untested paths left unguarded ---
+// (TODO perry-mason-bingo 3, 10, 11)
+
+test("parseSquares pins the weight bounds: 1 and 5 are kept, 0 and 6 default to 3", () => {
+  const warn = [];
+  const out = parseSquares(["Min | 1", "Max | 5", "Zero | 0", "Six | 6"].join("\n"), (m) => warn.push(m));
+  assert.deepStrictEqual(out, [
+    { text: "Min", weight: 1, group: "" },   // n <= 5 && n >= 1 boundary: 1 accepted, not defaulted
+    { text: "Max", weight: 5, group: "" },   // 5 accepted, not defaulted
+    { text: "Zero", weight: 3, group: "" },  // 0 is below the floor -> default 3 + warn
+    { text: "Six", weight: 3, group: "" },   // 6 is above the ceiling -> default 3 + warn
+  ]);
+  assert.ok(warn.some((w) => /invalid weight "0"/.test(w)));
+  assert.ok(warn.some((w) => /invalid weight "6"/.test(w)));
+});
+
+test("parseSquares: a blank weight with a group keeps the group and defaults the weight", () => {
+  // "text |  | group" — parts[1] is empty, so the weight branch is skipped (default 3) but the
+  // group field is still read and lower-cased. No warning.
+  const warn = [];
+  const out = parseSquares("Objection | | Murder", (m) => warn.push(m));
+  assert.deepStrictEqual(out, [{ text: "Objection", weight: 3, group: "murder" }]);
+  assert.deepStrictEqual(warn, []);
+});
+
+test("parseSquares default onWarn is callable when no callback is passed", () => {
+  const orig = console.warn, seen = [];
+  console.warn = (m) => seen.push(m);
+  try {
+    const out = parseSquares("Good | 3\nBad | 9");   // no onWarn arg -> falls back to console.warn
+    assert.deepStrictEqual(out, [
+      { text: "Good", weight: 3, group: "" },
+      { text: "Bad", weight: 3, group: "" },
+    ]);
+  } finally {
+    console.warn = orig;
+  }
+  assert.ok(seen.some((m) => /invalid weight "9"/.test(m)), "default onWarn should have logged");
+});
+
+test("capacity uses a null-proto map, so a group named __proto__/constructor counts normally", () => {
+  assert.strictEqual(capacity([{ group: "__proto__" }, { group: "__proto__" }, { group: "x" }]), 2);
+  assert.strictEqual(capacity([{ group: "constructor" }, { group: "constructor" }]), 1);
+});
+
+test("cardFingerprint depends on the square text only, not weight or group", () => {
+  const a = [{ text: "A", weight: 1, group: "" }, { text: "B", weight: 1, group: "" }];
+  const b = [{ text: "A", weight: 5, group: "g" }, { text: "B", weight: 3, group: "h" }];
+  assert.strictEqual(cardFingerprint(a), cardFingerprint(b));
+});
+
+test("readSeed/readSize match the whole param name, not a suffix, and tolerate undefined", () => {
+  assert.strictEqual(readSeed("?xseed=5", ""), null);     // "xseed" is not "seed"
+  assert.strictEqual(readSize("?xsize=4"), 0);            // "xsize" is not "size"
+  assert.strictEqual(readSeed("", "#12x"), null);         // hash must be all digits (anchored)
+  assert.strictEqual(readSeed(undefined, undefined), null); // || "" guards: no throw on undefined
+  assert.strictEqual(readSize(undefined), 0);
+});
+
+test("decodeMarks rejects a string longer than the board, not only a short one", () => {
+  assert.strictEqual(decodeMarks("10111", 4), null);      // length 5 != 4
+  assert.strictEqual(decodeMarks("1111", 4).length, 4);   // exact length still accepted
+});
+
+test("resolveStart treats an undefined seed as no link (fresh card), like null", () => {
+  assert.deepStrictEqual(resolveStart(undefined, 5), { seed: null, size: 5 });
+  assert.deepStrictEqual(resolveStart(undefined, 0), { seed: null, size: 4 });
+});
+
+test("adoptIndex de-duplicates repeats within the found list", () => {
+  assert.deepStrictEqual(adoptIndex([], ["a", "a", "b"], 3), { index: ["a", "b"], evicted: [] });
+});
+
+test("lint-squares passes a healthy two-member group and flags a __proto__-named one-member group", () => {
+  // A valid 2-member group with enough other squares must PASS (no prior test pinned the pass path).
+  const okGroup = lint(plain(24).concat(["Shot | 3 | method", "Poisoned | 3 | method"]));
+  assert.strictEqual(okGroup.status, 0, okGroup.stdout + okGroup.stderr);
+  // The one-member-group check uses a null-proto map, so a group named "__proto__" is still caught.
+  const proto = lint(plain(25).concat(["Solo | 3 | __proto__"]));
+  assert.strictEqual(proto.status, 1, proto.stdout + proto.stderr);
+  assert.match(proto.stderr, /group "__proto__" has only 1 member/);
+});
